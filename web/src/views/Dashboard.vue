@@ -15,7 +15,7 @@ import { useSceneStore } from '@/stores/scene'
 import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
 import { formatCouponAmount, formatGoldAmount, formatGoldBeanAmount } from '@/utils/number-format'
-import { compactRuntimeLogs, matchesRuntimeLog, normalizeRuntimeLog } from '@/utils/runtime-log'
+import { compactRuntimeLogs, LOG_SUBMODULES, matchesRuntimeLog, matchesRuntimeSubmodule, normalizeRuntimeLog } from '@/utils/runtime-log'
 
 const statusStore = useStatusStore()
 const accountStore = useAccountStore()
@@ -43,6 +43,10 @@ const autoScroll = ref(true)
 const lastBagFetchAt = ref(0)
 const illustratedLevels = ref<{ crop: number | null, mutant: number | null }>({ crop: null, mutant: null })
 let illustratedLevelRequestId = 0
+// /api/status 不含钻石：余额需经 pay 服务单独查询，所以这里独立拉取并节流，避免每次推送都打一次充值接口。
+const diamondBalance = ref<number | null>(null)
+const lastDiamondFetchAt = ref(0)
+let diamondRequestId = 0
 const clearingLogs = ref(false)
 const refreshingLogs = ref(false)
 const pendingLogCount = ref(0)
@@ -50,13 +54,16 @@ const logScrollStates = new Map<string, { top: number, atBottom: boolean }>()
 
 const filter = reactive({
   module: '',
+  submodule: '',
   event: '',
   keyword: '',
 })
 
 const hasActiveLogFilter = computed(() =>
-  !!(filter.module || filter.event || filter.keyword),
+  !!(filter.module || filter.submodule || filter.event || filter.keyword),
 )
+// 一级模块切换时清掉旧子模块，避免留下「农场/好友」却切到牧场的错配。
+const submoduleOptions = computed(() => LOG_SUBMODULES[filter.module] || [])
 const currentAccountDisconnected = computed(() =>
   currentStatusReady.value && !status.value?.connection?.connected,
 )
@@ -74,6 +81,7 @@ const allLogs = computed(() => {
 
 const filteredLogs = computed(() => allLogs.value.filter((log) => {
   return matchesRuntimeLog(log, filter)
+    && matchesRuntimeSubmodule(log, filter.module, filter.submodule)
 }))
 
 const visibleLogs = computed(() => compactRuntimeLogs(filteredLogs.value))
@@ -237,6 +245,9 @@ const stealCountdownTotal = ref(1)
 function resetDashboardState() {
   illustratedLevelRequestId += 1
   illustratedLevels.value = { crop: null, mutant: null }
+  diamondRequestId += 1
+  diamondBalance.value = null
+  lastDiamondFetchAt.value = 0
   lastBagFetchAt.value = 0
   localUptime.value = 0
   localNextFarmRemainSec = 0
@@ -275,6 +286,7 @@ const OP_META: Record<string, { label: string, icon: string, color: string }> = 
   fertilize: { label: '施肥', icon: 'i-carbon-chemistry', color: 'text-emerald-500' },
   plant: { label: '种植', icon: 'i-carbon-tree', color: 'text-lime-500' },
   steal: { label: '偷菜', icon: 'i-carbon-run', color: 'text-orange-500' },
+  helpFarming: { label: '帮务农', icon: 'i-carbon-crop-growth', color: 'text-teal-400' },
   helpWater: { label: '帮浇水', icon: 'i-carbon-rain-drop', color: 'text-blue-300' },
   helpWeed: { label: '帮除草', icon: 'i-carbon-cut', color: 'text-yellow-400' },
   helpBug: { label: '帮除虫', icon: 'i-carbon-pest', color: 'text-red-300' },
@@ -483,6 +495,32 @@ async function refreshBag(force = false) {
   await bagStore.fetchBag(currentAccountId.value)
 }
 
+async function refreshDiamond(force = false) {
+  if (!currentAccountId.value || !status.value?.connection?.connected)
+    return
+
+  const now = Date.now()
+  // 钻石余额走 pay 服务，节流 30s 避免频繁打充值接口
+  if (!force && now - lastDiamondFetchAt.value < 30000)
+    return
+
+  const accountId = currentAccountId.value
+  const requestId = ++diamondRequestId
+  try {
+    lastDiamondFetchAt.value = now
+    const { data } = await api.get('/api/diamond', {
+      headers: { 'x-account-id': accountId },
+    })
+    if (requestId !== diamondRequestId || accountId !== currentAccountId.value)
+      return
+    if (data.ok && typeof data.data?.diamond === 'number')
+      diamondBalance.value = data.data.diamond
+  }
+  catch {
+    // 失败时保留上次已知值，不归零
+  }
+}
+
 async function refreshIllustratedLevels() {
   if (!currentAccountId.value || !status.value?.connection?.connected)
     return
@@ -530,6 +568,7 @@ async function refresh(forceReloadLogs = false) {
 
   // 仅在账号运行且连接稳定后再拉背包，避免启动阶段出现 500。
   await refreshBag()
+  await refreshDiamond()
 }
 
 function syncRealtimeAccount() {
@@ -538,6 +577,9 @@ function syncRealtimeAccount() {
 }
 
 function onLogFilterChange() {
+  // 一级模块变了，二级选项已不适用：清掉旧选择再套用新筛选。
+  if (filter.submodule && !submoduleOptions.value.some(option => option.value === filter.submodule))
+    filter.submodule = ''
   pendingLogCount.value = 0
   restoreLogScroll()
 }
@@ -565,6 +607,7 @@ watch(currentAccountId, async (newId, oldId) => {
 watch(() => status.value?.connection?.connected, (connected) => {
   if (connected && !isRanchScene.value) {
     refreshBag(true)
+    refreshDiamond(true)
     refreshIllustratedLevels()
   }
 })
@@ -737,7 +780,7 @@ useIntervalFn(updateCountdowns, 1000)
               钻石
             </div>
             <div class="text-2xl text-cyan-600 font-bold dark:text-cyan-400">
-              {{ formatCouponAmount(status?.status?.diamond || 0) }}
+              {{ diamondBalance === null ? '--' : formatCouponAmount(diamondBalance) }}
             </div>
           </div>
           <div class="min-w-0 text-right">
@@ -839,6 +882,14 @@ useIntervalFn(updateCountdowns, 1000)
               />
 
               <BaseSelect
+                v-if="submoduleOptions.length"
+                v-model="filter.submodule"
+                :options="submoduleOptions"
+                class="w-32"
+                @change="onLogFilterChange"
+              />
+
+              <BaseSelect
                 v-model="filter.event"
                 :options="events"
                 class="w-36"
@@ -849,7 +900,7 @@ useIntervalFn(updateCountdowns, 1000)
                 v-if="hasActiveLogFilter"
                 variant="ghost"
                 size="sm"
-                @click="Object.assign(filter, { module: '', event: '', keyword: '' }); onLogFilterChange()"
+                @click="Object.assign(filter, { module: '', submodule: '', event: '', keyword: '' }); onLogFilterChange()"
               >
                 <div class="i-carbon-filter-remove mr-1" />
                 重置

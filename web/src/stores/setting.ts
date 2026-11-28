@@ -7,6 +7,7 @@ import { useAccountStore } from '@/stores/account'
 export interface AutomationConfig {
   farm?: boolean
   farm_push?: boolean
+  farm_illustrated?: boolean
   land_upgrade?: boolean
   friend?: boolean
   friend_auto_accept?: boolean
@@ -70,6 +71,8 @@ export interface AutomationConfig {
   fertilizer_multi_season?: boolean
   fertilizer_land_types?: string[]
   fertilizer_smart_seconds?: number
+  /** 以薯换福：到点后才开始卖薯（"HH:MM"，空串=不限）。 */
+  yishu_sell_after_time?: string
   // 牧场牧草机余量低于该百分比时才会自动补满（1–100），后端默认 20。
   ranch_grass_threshold_percent?: number
   ranch_market_organic?: boolean
@@ -295,9 +298,12 @@ export const useSettingStore = defineStore('setting', () => {
         fertilizerBuyCheckIntervalMinutes: newSettings.fertilizerBuyCheckIntervalMinutes ?? 30,
       }
 
-      await api.post('/api/settings/save', settingsPayload, {
+      const { data: saveResult } = await api.post('/api/settings/save', settingsPayload, {
         headers: { 'x-account-id': accountId },
       })
+      // worker 尚未确认应用时后端返回 202 / ok:false / unconfirmed:true，
+      // 不能当成保存成功，否则 UI 会提示已生效但配置其实还没落地。
+      const unconfirmed = saveResult?.unconfirmed === true || saveResult?.status === 'unconfirmed'
 
       if (newSettings.automation) {
         await api.post('/api/automation', newSettings.automation, {
@@ -306,6 +312,9 @@ export const useSettingStore = defineStore('setting', () => {
       }
 
       await fetchSettings(accountId)
+      if (unconfirmed) {
+        return { ok: false, error: saveResult?.error || '配置已提交，等待后台确认后生效', unconfirmed: true }
+      }
       return { ok: true }
     }
     finally {
