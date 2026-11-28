@@ -2,6 +2,7 @@ import type { GlobalConfig, LoginSettings, OfflineReminder, SystemConfig, UIConf
 export {};
 
 const { DEFAULT_CLIENT_VERSION, DEFAULT_WX_CLIENT_VERSION, DEFAULT_TIME_ZONE, normalizeTimeZone, normalizeAutoCodeRefresh, resolveClientVersionUpdatedAt } = require('../../config/config');
+const { normalizeWxKickoutRelogin } = require('../../services/wx-login/reconnect-config');
 
 const sharedState = require('./shared-state');
 
@@ -46,8 +47,15 @@ function normalizeOfflineReminder(input: unknown): OfflineReminder {
     const msg = (src.msg !== undefined && src.msg !== null)
         ? String(src.msg).trim()
         : DEFAULT_OFFLINE_REMINDER.msg;
+    const rawMode = (src.reloginUrlMode !== undefined && src.reloginUrlMode !== null)
+        ? String(src.reloginUrlMode).trim()
+        : DEFAULT_OFFLINE_REMINDER.reloginUrlMode;
+    const reloginUrlMode = ['none', 'qq_link', 'qr_link'].includes(rawMode)
+        ? rawMode
+        : DEFAULT_OFFLINE_REMINDER.reloginUrlMode;
     return {
         channel,
+        reloginUrlMode,
         endpoint,
         token,
         secret,
@@ -90,6 +98,7 @@ function normalizeLoginSettings(input: unknown): LoginSettings {
         qqQrLogin: typeof src.qqQrLogin === 'boolean' ? src.qqQrLogin : DEFAULT_LOGIN_SETTINGS.qqQrLogin,
         napCatEndpoint: typeof src.napCatEndpoint === 'string' ? src.napCatEndpoint.trim() : DEFAULT_LOGIN_SETTINGS.napCatEndpoint,
         napCatSignature: typeof src.napCatSignature === 'string' ? src.napCatSignature.trim() : DEFAULT_LOGIN_SETTINGS.napCatSignature,
+        wxKickoutRelogin: normalizeWxKickoutRelogin(src.wxKickoutRelogin ?? DEFAULT_LOGIN_SETTINGS.wxKickoutRelogin),
     };
 }
 
