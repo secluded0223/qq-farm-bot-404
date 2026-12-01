@@ -9,12 +9,15 @@ const { getClientVersion, getLoginDeviceInfo, isWechatPlatform } = require('./cl
 const { createScheduler } = require('../services/scheduler');
 const { updateStatusFromLogin, updateStatusGold, updateStatusLevel } = require('../services/status');
 const { recordOperation } = require('../services/stats');
+const currencyLedger = require('../services/currency-ledger');
 const { invalidateLandForecast } = require('../services/level-forecast');
 const { types } = require('./proto');
 const { toLong, toNum, syncServerTime, getServerTimeSec, formatDateKeyInTimeZone, log, logWarn, sleep } = require('./utils');
 const cryptoWasm = require('./crypto-wasm');
 const { GatewayTokenProvider } = require('./gateway-token');
 const { MAX_HEARTBEAT_MISSES, shouldTerminateForHeartbeat } = require('./keepalive-policy');
+const { HeartbeatMonitor } = require('./network-heartbeat');
+const { ShareInfoCache } = require('./network-share-info');
 const { countBlockingQueuedRequests, shouldLogRequestPressure } = require('./request-pressure');
 const {
     LOW_PRIORITY_IDLE_POLL_MS,
@@ -143,9 +146,10 @@ let wsErrorState = { code: 0, at: 0, message: '' };
 let lastRequestPressureLogAt = 0;
 const networkScheduler = createScheduler('network');
 const gatewayTokens = new GatewayTokenProvider();
-let lastHeartbeatMono = performance.now();
-let lastInboundMono = performance.now();
-let heartbeatMissCount = 0;
+const heartbeatMonitor = new HeartbeatMonitor({
+    now: () => performance.now(),
+    shouldTerminate: (misses: number, inboundSilenceMs: number) => shouldTerminateForHeartbeat(misses, inboundSilenceMs),
+});
 
 function settleQueuedRequest(request: QueuedRequest, error?: Error, value?: { body: Buffer; meta: any }): void {
     if (request.settled) return;
@@ -202,7 +206,7 @@ function getGatewayLoad(): GatewayLoad {
         businessPending: pendingBusinessCount(),
         foregroundPending: pendingClassCount('foreground'),
         backgroundPending: pendingClassCount('background'),
-        heartbeatMisses: heartbeatMissCount,
+        heartbeatMisses: heartbeatMonitor.getMissCount(),
         oldestPendingAgeMs: oldestPendingAgeMs(),
     };
 }
@@ -349,18 +353,15 @@ const userState = {
 
 function getUserState() { return userState; }
 
-const shareInfoState = new Map<string, { shareCount: string; claimed: boolean; dateKey: string }>();
+const shareInfoCache = new ShareInfoCache({
+    dateKey: () => formatDateKeyInTimeZone(getServerTimeSec() * 1000, 'Asia/Shanghai'),
+    normalizeId: (key: string) => /^\d+$/.test(key) ? key : protobufUtil.longFromHash(key, false).toString(),
+});
 function applyShareInfos(infos: Record<string, any>): void {
-    const dateKey = formatDateKeyInTimeZone(getServerTimeSec() * 1000, 'Asia/Shanghai');
-    for (const [key, info] of Object.entries(infos)) {
-        const id = /^\d+$/.test(key) ? key : protobufUtil.longFromHash(key, false).toString();
-        shareInfoState.set(id, { shareCount: info.share_count.toString(), claimed: info.is_claimed, dateKey });
-    }
+    shareInfoCache.apply(infos);
 }
 function getDailyShareInfo(id: number): any {
-    const dateKey = formatDateKeyInTimeZone(getServerTimeSec() * 1000, 'Asia/Shanghai');
-    const state = shareInfoState.get(String(id));
-    return state?.dateKey === dateKey ? { ...state } : { shareCount: '0', claimed: false, dateKey };
+    return shareInfoCache.get(id);
 }
 
 async function loginGameScene(globalSceneId: number): Promise<any> {
@@ -370,6 +371,11 @@ async function loginGameScene(globalSceneId: number): Promise<any> {
     const data = globalSceneId === 2 ? scene.big_farm_scene_ext_data : scene.farm_scene_ext_data;
     if (scene.global_scene_id !== globalSceneId || !data?.length) throw new Error('游戏场景登录回包不完整');
     userState.globalSceneId = globalSceneId;
+    // 场景登录成功本身就是解锁证据：部分 QQ 扫码会话的 PlayerLogin 回包会漏掉
+    // unlocked_scene_ids，这里补回缓存，避免牧场在会话期内被一直判成未解锁。
+    if (!userState.unlockedSceneIds.includes(globalSceneId)) {
+        userState.unlockedSceneIds = [...userState.unlockedSceneIds, globalSceneId].sort((a, b) => a - b);
+    }
     if (toNum(scene.server_time) > 0) syncServerTime(toNum(scene.server_time));
     return scene;
 }
@@ -546,12 +552,47 @@ async function sendMsgNoReply(serviceName: string, methodName: string, bodyBytes
     await sendMsgAsync(serviceName, methodName, bodyBytes, { expectReply: false });
 }
 
+// ============ 货币流水 ============
+// 推送不带变动原因，按推送到达时网关上的请求推断：仍在等回包的请求优先，其次是刚完成的请求。
+const recentCompletedRequests: Array<{ serviceName: string; methodName: string; at: number }> = [];
+const MAX_RECENT_COMPLETED_REQUESTS = 16;
+
+function rememberCompletedRequest(pending: PendingRequest): void {
+    if (!pending.methodName) return;
+    recentCompletedRequests.push({ serviceName: pending.serviceName || '', methodName: pending.methodName, at: performance.now() });
+    if (recentCompletedRequests.length > MAX_RECENT_COMPLETED_REQUESTS) recentCompletedRequests.shift();
+}
+
+function currentLedgerAttribution(): any {
+    const pending = Array.from(pendingCallbacks.values()).map(item => ({
+        serviceName: item.serviceName || '',
+        methodName: item.methodName || '',
+        at: item.startedMono ?? 0,
+    }));
+    return currencyLedger.pickAttribution(pending, recentCompletedRequests, performance.now());
+}
+
+/** 推送里拿到的是权威余额（BasicNotify 金币、RechargeInfoNotify 钻石）。 */
+function recordLedgerBalance(currency: string, balance: number): void {
+    const accountId = process.env.FARM_ACCOUNT_ID || '';
+    if (!accountId) return;
+    currencyLedger.observeBalance(accountId, currency, balance, currentLedgerAttribution());
+}
+
+/** ItemNotify：count > 0 时是变化后的总量，否则只有增量，交给账本按已知余额换算。 */
+function recordLedgerItemChange(currency: string, count: number, delta: number): void {
+    const accountId = process.env.FARM_ACCOUNT_ID || '';
+    if (!accountId) return;
+    if (count > 0) currencyLedger.observeBalance(accountId, currency, count, currentLedgerAttribution());
+    else if (delta !== 0) currencyLedger.observeDelta(accountId, currency, delta, currentLedgerAttribution());
+}
+
 // ============ 消息处理 ============
 function handleMessage(data: Buffer): void {
     try {
         const buf = Buffer.isBuffer(data) ? data : Buffer.from(data);
         const msg = types.GateMessage.decode(buf);
-        lastInboundMono = performance.now();
+        heartbeatMonitor.noteInbound();
         const meta = msg.meta;
         if (!meta) return;
 
@@ -581,6 +622,7 @@ function handleMessage(data: Buffer): void {
 
             if (pending) {
                 pendingCallbacks.delete(clientSeqVal);
+                if (errorCode === 0) rememberCompletedRequest(pending);
                 if (errorCode !== 0) {
                     pending.callback(new GatewayError(meta));
                 } else {
@@ -716,12 +758,14 @@ function handleNotify(msg: any): void {
                             userState.gold = Math.max(0, Number(userState.gold || 0) + delta);
                         }
                         updateStatusGold(userState.gold);
+                        recordLedgerItemChange('gold', count, delta);
                     } else if (id === 1002) {
                         if (count > 0) {
                             userState.coupon = count;
                         } else if (delta !== 0) {
                             userState.coupon = Math.max(0, Number(userState.coupon || 0) + delta);
                         }
+                        recordLedgerItemChange('coupon', count, delta);
                     } else if ((id === 7002 || id === 1008) && delta > 0) {
                         // 集市货币（便便 7002 / 松果 1008）到账即唤醒牧场例程，按最新余额和报价兑换。
                         networkEvents.emit('ranchMarketStockReady', { id, count, delta });
@@ -731,6 +775,7 @@ function handleNotify(msg: any): void {
                         } else if (delta !== 0) {
                             userState.goldBean = Math.max(0, Number(userState.goldBean || 0) + delta);
                         }
+                        recordLedgerItemChange('goldBean', count, delta);
                     }
                 }
             } catch {}
@@ -754,6 +799,7 @@ function handleNotify(msg: any): void {
                         if (Number.isFinite(nextGold) && nextGold >= 0) {
                             userState.gold = nextGold;
                             shouldUpdateGoldView = true;
+                            recordLedgerBalance('gold', nextGold);
                         }
                     }
                     if (hasOwn(notify.basic, 'exp')) {
@@ -887,6 +933,8 @@ function handleNotify(msg: any): void {
             try {
                 const notify = types.RechargeInfoNotify.decode(eventBody);
                 networkEvents.emit('rechargeInfoChanged', notify);
+                // 钻石只下发绝对余额，由账本与上次余额做差
+                if (notify.info && hasOwn(notify.info, 'balance')) recordLedgerBalance('diamond', toNum(notify.info.balance));
             } catch {}
             return;
         }
@@ -979,7 +1027,7 @@ async function sendLogin(context: ConnectionContext, onLoginSuccess?: () => void
         userState.openId = String(reply.basic.open_id || '').trim();
         userState.avatarUrl = String(reply.basic.avatar_url || '').trim();
         userState.unlockedSceneIds = modern ? (reply.unlocked_scene_ids || []).map(toNum) : [1];
-        shareInfoState.clear();
+        shareInfoCache.clear();
         applyShareInfos(reply.basic.share_infos);
 
         updateStatusFromLogin({
@@ -1030,6 +1078,22 @@ async function sendLogin(context: ConnectionContext, onLoginSuccess?: () => void
             if (modern) {
                 await loginGameScene(1);
                 if (!isCurrentConnection(context)) return;
+                // 登录回包里的 unlocked_scene_ids 可能滞后或缺失（QQ 扫码会话已复现）。
+                // 牧场不在列表时主动做一次场景登录探测；成功即补回解锁缓存并切回农场场景。
+                if (!userState.unlockedSceneIds.includes(2)) {
+                    try {
+                        await loginGameScene(2);
+                        log('登录', '牧场场景未随登录下发，已通过场景登录确认解锁');
+                    } catch (e: any) {
+                        logWarn('登录', `牧场场景解锁探测未通过: ${e.message}`);
+                    }
+                    if (!isCurrentConnection(context)) return;
+                    if (userState.globalSceneId === 2) {
+                        // 恢复失败应让外层终止本次登录并重连，不能把农场留在牧场场景。
+                        await loginGameScene(1);
+                        if (!isCurrentConnection(context)) return;
+                    }
+                }
             }
             if (onLoginSuccess) await onLoginSuccess();
         } catch (e: any) {
@@ -1059,9 +1123,7 @@ function startHeartbeat(context: ConnectionContext): void {
     networkScheduler.clear('heartbeat_interval');
     const heartbeat = { attempts: 0, replies: 0, failures: 0 };
     context.heartbeat = heartbeat;
-    lastHeartbeatMono = performance.now();
-    lastInboundMono = performance.now();
-    heartbeatMissCount = 0;
+    heartbeatMonitor.reset();
 
     networkScheduler.setIntervalTask('heartbeat_interval', CONFIG.heartbeatInterval, async () => {
         if (!isCurrentConnection(context) || context.phase !== 'online' || !userState.gid) return;
@@ -1077,8 +1139,7 @@ function startHeartbeat(context: ConnectionContext): void {
             );
             if (!isCurrentConnection(context)) return;
             heartbeat.replies += 1;
-            lastHeartbeatMono = performance.now();
-            heartbeatMissCount = 0;
+            heartbeatMonitor.noteSuccess();
             try {
                 const reply = types.HeartbeatReply.decode(replyBody);
                 if (reply.server_time) syncServerTime(toNum(reply.server_time));
@@ -1086,22 +1147,20 @@ function startHeartbeat(context: ConnectionContext): void {
         } catch {
             if (!isCurrentConnection(context)) return;
             heartbeat.failures += 1;
-            heartbeatMissCount += 1;
-            const now = performance.now();
-            const inboundSilenceMs = Math.max(0, now - lastInboundMono);
-            const heartbeatSilenceMs = Math.max(0, now - lastHeartbeatMono);
+            const failure = heartbeatMonitor.noteFailure(performance.now());
+            const { inboundSilenceMs, heartbeatSilenceMs } = failure;
             logWarn(
                 '心跳',
-                `心跳未响应 (miss=${heartbeatMissCount}/${MAX_HEARTBEAT_MISSES}, `
+                `心跳未响应 (miss=${failure.misses}/${MAX_HEARTBEAT_MISSES}, `
                 + `heartbeat=${Math.round(heartbeatSilenceMs / 1000)}s, inbound=${Math.round(inboundSilenceMs / 1000)}s, `
                 + `pending=${pendingCallbacks.size}, queued=${requestQueue.length}, active=${describePendingRequests()})`,
             );
-            if (!shouldTerminateForHeartbeat(heartbeatMissCount, inboundSilenceMs)) return;
+            if (!failure.shouldTerminate) return;
 
             log('心跳', '连续心跳超时且连接无入站数据，账号将停止运行...');
             finalizeConnection(context, {
                 source: 'heartbeat_timeout',
-                reason: `${Math.round(inboundSilenceMs / 1000)}s 无入站数据，连续 ${heartbeatMissCount} 次心跳失败`,
+                reason: `${Math.round(inboundSilenceMs / 1000)}s 无入站数据，连续 ${failure.misses} 次心跳失败`,
             });
             try { (context.socket as any).terminate(); } catch {}
         }
@@ -1126,6 +1185,7 @@ function clearNetworkRuntime(reason: string): void {
 }
 
 function getConnectionDiagnostics(context: ConnectionContext | null) {
+    const silence = heartbeatMonitor.getSilence();
     return {
         platform: CONFIG.platform,
         clientVersion: context?.clientVersion || getClientVersion(),
@@ -1133,9 +1193,9 @@ function getConnectionDiagnostics(context: ConnectionContext | null) {
         onlineAgeMs: context?.onlineMono !== undefined ? Math.max(0, performance.now() - context.onlineMono) : 0,
         heartbeat: context?.heartbeat ? { ...context.heartbeat } : null,
         ...getGatewayLoad(),
-        lastInboundAgeMs: Math.max(0, performance.now() - lastInboundMono),
-        lastHeartbeatAgeMs: Math.max(0, performance.now() - lastHeartbeatMono),
-        heartbeatMissCount,
+        lastInboundAgeMs: silence.inboundMs,
+        lastHeartbeatAgeMs: silence.heartbeatMs,
+        heartbeatMissCount: heartbeatMonitor.getMissCount(),
         pendingRequests: describePendingRequests(),
         queuedRequests: describeQueuedRequests(),
         ace: context?.phase === 'online' ? getAceDiagnostics() : null,
@@ -1185,9 +1245,7 @@ function connect(code: string | null, onLoginSuccess?: () => void): void {
 
     clientSeq = 1;
     serverSeq = 0;
-    lastInboundMono = performance.now();
-    lastHeartbeatMono = performance.now();
-    heartbeatMissCount = 0;
+    heartbeatMonitor.reset();
     const clientVersion = getClientVersion();
     const url = new URL(CONFIG.serverUrl);
     url.search = new URLSearchParams({
