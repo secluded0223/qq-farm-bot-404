@@ -166,7 +166,7 @@ onUnmounted(() => {
         :aria-labelledby="label ? `${selectId}-label` : undefined"
         :aria-label="!label ? placeholder || '请选择' : undefined"
         :aria-activedescendant="isOpen && activeIndex >= 0 ? `${selectId}-option-${activeIndex}` : undefined"
-        class="base-select-trigger w-full flex cursor-pointer items-center justify-between border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none transition-colors duration-150 dark:border-gray-700 dark:text-white"
+        class="base-select-trigger h-10 w-full flex cursor-pointer items-center justify-between border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none transition-colors duration-150 dark:border-gray-700 dark:text-white"
         :class="{
           'bg-gray-50 text-gray-400 cursor-not-allowed dark:bg-gray-800/50': disabled,
           'is-open': isOpen,
@@ -236,6 +236,8 @@ onUnmounted(() => {
 }
 
 .base-select-trigger {
+  min-height: 0;
+  border-color: var(--surface-border-strong);
   background: var(--input-bg);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }

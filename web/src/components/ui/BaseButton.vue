@@ -54,11 +54,11 @@ const sizeClasses = computed(() => {
 
   switch (props.size) {
     case 'sm':
-      return 'px-3 py-1.5 text-sm'
+      return 'min-h-8 px-3 py-1 text-sm'
     case 'lg':
-      return 'px-6 py-3 text-lg'
+      return 'min-h-12 px-6 py-3 text-base'
     default:
-      return 'px-4 py-2 text-sm'
+      return 'min-h-10 px-4 py-2 text-sm'
   }
 })
 

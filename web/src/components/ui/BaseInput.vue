@@ -59,7 +59,7 @@ function updateModel(event: Event) {
         :min="min"
         :max="max"
         :step="step"
-        class="base-input w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none transition-colors duration-150 dark:border-gray-700 disabled:bg-gray-50 dark:text-white disabled:text-gray-400 focus:ring-2 dark:disabled:bg-gray-800/50"
+        class="base-input h-10 w-full border border-gray-200 rounded-lg px-3 py-2 text-sm outline-none transition-colors duration-150 dark:border-gray-700 disabled:bg-gray-50 dark:text-white disabled:text-gray-400 focus:ring-2 dark:disabled:bg-gray-800/50"
         :class="{ 'pr-10': type === 'password' || (clearable && model) }"
         @input="updateModel"
       >
@@ -69,7 +69,7 @@ function updateModel(event: Event) {
         :aria-pressed="showPassword"
         type="button"
         :disabled="disabled"
-        class="absolute right-0 top-1/2 h-11 w-11 flex items-center justify-center text-gray-500 -translate-y-1/2 hover:text-gray-600 dark:hover:text-gray-300"
+        class="absolute right-0 top-1/2 h-10 w-10 flex items-center justify-center text-gray-500 -translate-y-1/2 hover:text-gray-600 dark:hover:text-gray-300"
         @click="showPassword = !showPassword"
       >
         <div v-if="showPassword" class="i-carbon-view-off" />
@@ -81,7 +81,7 @@ function updateModel(event: Event) {
         aria-label="清空输入"
         type="button"
         :disabled="disabled"
-        class="absolute right-0 top-1/2 h-11 w-11 flex items-center justify-center text-gray-500 -translate-y-1/2 hover:text-gray-600 dark:hover:text-gray-300"
+        class="absolute right-0 top-1/2 h-10 w-10 flex items-center justify-center text-gray-500 -translate-y-1/2 hover:text-gray-600 dark:hover:text-gray-300"
         @click="model = ''; emit('clear')"
       >
         <div class="i-carbon-close" />
@@ -100,6 +100,8 @@ function updateModel(event: Event) {
 }
 
 .base-input {
+  min-height: 0;
+  border-color: var(--surface-border-strong);
   background: var(--input-bg);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }

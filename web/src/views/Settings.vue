@@ -259,12 +259,6 @@ onMounted(async () => {
 
 <template>
   <div class="settings-page">
-    <div class="mb-4">
-      <h1 class="text-2xl text-gray-900 font-bold dark:text-gray-100">
-        设置
-      </h1>
-    </div>
-
     <div class="border border-gray-200 rounded-lg bg-white shadow dark:border-gray-700 dark:bg-gray-800">
       <div class="border-b border-gray-200 dark:border-gray-700">
         <nav ref="settingsTabsNav" class="flex gap-1 overflow-x-auto p-2">
@@ -381,24 +375,10 @@ onMounted(async () => {
         </div>
 
         <div v-else-if="activeTab === 'system'" class="space-y-5">
-          <div class="sticky top-0 z-10 flex items-center justify-between border border-gray-200 rounded-xl bg-white/95 p-4 shadow-sm backdrop-blur dark:border-gray-700 dark:bg-gray-800/95">
-            <div>
-              <h3 class="text-lg text-gray-900 font-bold dark:text-gray-100">
-                系统配置
-              </h3>
-              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                统一管理全局连接参数。
-              </p>
-            </div>
-            <BaseButton size="sm" :loading="anySystemSaving" @click="saveSystemSettings">
-              保存系统配置
-            </BaseButton>
-          </div>
-
           <AdminSystemPanel
             v-model:local-system-config="localSystemConfig"
             :show-heading="false"
-            :show-save="false"
+            :show-save="true"
             :default-system-config="defaultSystemConfig"
             :platform-options="platformOptions"
             :os-options="osOptions"

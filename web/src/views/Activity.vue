@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { ActivityLabels, ActivitySection, ActivitySectionKey } from '@/components/activity/types'
+import ActivityCard from '@/components/activity/ActivityCard.vue'
 import { storeToRefs } from 'pinia'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import api from '@/api'
@@ -475,9 +476,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <RanchSceneHost v-if="scene === 'ranch'" view="activities" title="牧场活动" icon="i-carbon-gift">
-    <template #default="{ state, onRequest }">
-      <RanchActivitiesPanel :state="state" @request="onRequest" />
+  <RanchSceneHost v-if="scene === 'ranch'" view="activities" title="牧场活动" icon="i-carbon-gift" :hide-header="true" :plain="true">
+    <template #default="{ state }">
+      <RanchActivitiesPanel :state="state" />
     </template>
   </RanchSceneHost>
 
@@ -558,45 +559,25 @@ onUnmounted(() => {
       </header>
 
       <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <button
+        <ActivityCard
           v-for="card in filteredActivityCards"
           :key="card.key"
-          class="group relative min-h-52 overflow-hidden rounded-lg text-left text-white shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-cyan-500"
-          :class="card.status === 'ended' ? 'cursor-not-allowed grayscale saturate-0' : 'hover:-translate-y-0.5 hover:shadow-lg'"
-          :disabled="card.status === 'ended'"
-          @click="selectedActivity = card.key"
-        >
-          <img v-if="card.image" :src="card.image" alt="" class="absolute inset-0 h-full w-full object-cover transition duration-500" :style="{ objectPosition: card.imagePosition }" :class="card.status === 'active' && 'group-hover:scale-105'">
-          <div v-else class="absolute inset-0" :style="card.backgroundStyle">
-            <div class="absolute h-40 w-40 border border-white/15 rounded-full -right-8 -top-10" />
-            <div class="absolute top-12 h-24 w-24 border border-white/10 rounded-full -right-2" />
-            <span class="i-carbon-calendar absolute bottom-2 right-5 text-7xl text-white/8" />
-          </div>
-          <div class="absolute inset-0 from-[#071621]/90 via-[#102b3c]/30 to-transparent bg-gradient-to-t" />
-          <div v-if="card.status === 'ended'" class="absolute inset-0 bg-gray-600/35" />
-          <div class="relative min-h-52 flex flex-col justify-between p-5">
-            <div class="flex items-start justify-between gap-3">
-              <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium backdrop-blur-sm" :class="card.status === 'active' ? 'bg-cyan-100/90 text-cyan-950' : 'bg-gray-100/85 text-gray-700'">
-                <span :class="card.status === 'active' ? card.icon : card.status === 'upcoming' ? 'i-carbon-time' : 'i-carbon-checkmark'" />
-                {{ card.permanent ? '常驻活动' : card.status === 'active' ? '进行中' : card.status === 'upcoming' ? '未开始' : '已结束' }}
-              </span>
-              <span v-if="card.pending" class="rounded-full bg-amber-100/90 px-2.5 py-1 text-xs text-amber-900 font-medium">待适配</span>
-              <span v-else-if="card.status === 'active' && card.adaptedKey" class="i-carbon-arrow-up-right text-xl text-white/80 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-            </div>
-            <div>
-              <h2 class="text-2xl font-semibold">
-                {{ card.title }}
-              </h2>
-              <p class="mt-1 text-sm text-cyan-50/80">
-                {{ card.permanent ? '按各节令开放时间领取' : `${formatActivityDateTime(card.window.startMs)} — ${formatActivityDateTime(card.window.endMs)}` }}
-              </p>
-              <div class="mt-4 flex items-center gap-2 text-xs text-white/65">
-                <span :class="card.icon" class="shrink-0 text-base text-cyan-200" />
-                {{ card.description }}
-              </div>
-            </div>
-          </div>
-        </button>
+          :card="{
+            key: card.key,
+            title: card.title,
+            description: card.description,
+            icon: card.icon,
+            image: card.image,
+            imagePosition: card.imagePosition,
+            backgroundStyle: card.backgroundStyle,
+            window: card.window,
+            status: card.status,
+            permanent: card.permanent,
+            pending: card.pending,
+            hasDetail: !!card.adaptedKey,
+          }"
+          @select="selectedActivity = $event"
+        />
       </div>
       <div v-if="!filteredActivityCards.length" class="border border-gray-200 rounded-lg border-dashed p-8 text-center text-sm text-gray-500 dark:border-gray-700">
         当前筛选条件下暂无活动

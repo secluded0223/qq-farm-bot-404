@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import type { RanchRequest, RanchState } from '@/utils/ranch'
-import { computed, ref } from 'vue'
+import type { RanchPurchase, RanchRequest, RanchState } from '@/utils/ranch'
+import { computed } from 'vue'
+import GoodsCardShell from '@/components/shop/GoodsCardShell.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import BaseInput from '@/components/ui/BaseInput.vue'
 import { affordability, formatQuantity, itemLine } from '@/utils/ranch'
+import { purchaseMaxCount } from '@/utils/ranch-purchase'
 
 const props = defineProps<{ state: RanchState | null }>()
 
 const emit = defineEmits<{ request: [payload: RanchRequest] }>()
-
-const counts = ref<Record<string, string | number>>({})
 
 const market = computed(() => props.state?.market ?? null)
 
@@ -33,30 +32,52 @@ const orphanGoods = computed(() => {
   return (market.value?.goods || []).filter(good => !shelfIds.has(String(good.shelfId)))
 })
 
-function maxCount(good: any) {
-  return good.remaining === null ? 0 : good.remaining
+const displayGroups = computed(() => [
+  ...groups.value.map(group => ({ ...group, orphan: false })),
+  ...(orphanGoods.value.length ? [{ id: 'orphan', name: '未归架商品', goods: orphanGoods.value, orphan: true }] : []),
+])
+
+type MarketGood = NonNullable<RanchState['market']>['goods'][number]
+
+function purchaseOf(good: MarketGood): RanchPurchase {
+  return {
+    itemName: good.reward.name,
+    unitPrice: good.price.count,
+    currencyLabel: good.price.name,
+    balance: good.balance,
+    // 与后端 positiveCount 的 int32 数量范围一致，不附加商店单次限制。
+    maxCount: 2147483647,
+    remaining: good.remaining,
+    canAutoPlace: false,
+  }
 }
 
 /** remaining 为 null 表示不限购；后端 exchange 会校验限购与余额，这里提前禁用避免误点。 */
-function canExchange(good: any) {
+function canExchange(good: MarketGood) {
   return good.available === true && (good.remaining === null || good.remaining > 0)
-    && affordability(good.balance, good.price.count) === true
+    && affordability(good.balance, good.price.count) === true && purchaseMaxCount(purchaseOf(good)) > 0
 }
 
-function countOf(good: any) {
-  const raw = Number(counts.value[good.id])
-  if (!Number.isFinite(raw) || raw <= 0)
-    return 1
-  return good.remaining === null ? raw : Math.min(raw, good.remaining)
+function statusLabel(good: MarketGood) {
+  if (!good.available)
+    return '本期不可兑换'
+  if (good.remaining !== null && good.remaining <= 0)
+    return '限购已用完'
+  const affordable = affordability(good.balance, good.price.count)
+  if (affordable === null)
+    return '余额未确认'
+  return affordable ? '可兑换' : `${good.price.name}不足`
 }
 
-function requestExchange(good: any) {
-  const count = countOf(good)
+function requestExchange(good: MarketGood) {
+  if (!canExchange(good))
+    return
   const round = `第 ${props.state?.market?.periodDay ?? '?'} 天 第 ${props.state?.market?.roundIndex ?? '?'} 轮`
   emit('request', {
     action: 'exchange',
-    input: { goodsId: good.id, count },
-    title: `兑换${good.reward.name} ×${count}`,
+    input: { goodsId: good.id, count: 1 },
+    title: `兑换${good.reward.name}`,
+    purchase: purchaseOf(good),
     note: `集市每期货架与价格都会变化，报价按当前期次（${round}）核算。`,
   })
 }
@@ -94,87 +115,33 @@ function requestExchange(good: any) {
         本期集市没有商品。
       </div>
 
-      <div v-for="group in groups" :key="group.id" class="space-y-2">
+      <div v-for="group in displayGroups" :key="group.id" class="space-y-2">
         <p class="text-xs text-gray-500 font-medium dark:text-gray-400">
           {{ group.name }}
         </p>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
-          <div
+        <div class="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3">
+          <GoodsCardShell
             v-for="good in group.goods"
             :key="good.id"
-            class="border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            :item-id="good.reward.id"
+            :name="itemLine(good.reward)"
+            :image="good.reward.image"
+            :level="good.requiredLevel"
+            :price-label="`兑换成本 ${formatQuantity(good.price.count)} ${good.price.name}`"
             :class="good.available ? '' : 'opacity-70'"
           >
-            <div class="flex items-start gap-2">
-              <img v-if="good.reward.image" :src="good.reward.image" :alt="good.reward.name" class="h-11 w-11 shrink-0 rounded object-contain">
-              <div v-else class="i-carbon-store h-11 w-11 shrink-0 text-2xl text-gray-300" />
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-medium">
-                  {{ itemLine(good.reward) }}
-                </p>
-                <p class="mt-0.5 truncate text-xs text-gray-500">
-                  {{ formatQuantity(good.price.count) }} {{ good.price.name }}
-                  <span v-if="good.remaining !== null">· 限购余 {{ good.remaining }}</span>
-                </p>
-              </div>
+            <div class="mt-2 break-words text-[11px] text-gray-500 leading-5 dark:text-gray-400">
+              <div v-if="good.requiredLevel">需求等级 {{ good.requiredLevel }}</div>
+              <div>{{ good.remaining === null ? '不限购' : `限购余 ${good.remaining}` }}</div>
+              <div v-if="group.orphan">货架位 {{ good.slot }}</div>
+              <div>{{ statusLabel(good) }}</div>
             </div>
-
-            <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span v-if="good.requiredLevel" class="rounded bg-gray-50 px-1.5 py-0.5 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-                需 Lv.{{ good.requiredLevel }}
-              </span>
-              <span
-                v-if="affordability(good.balance, good.price.count) === false"
-                class="rounded bg-red-50 px-1.5 py-0.5 text-red-600 dark:bg-red-950/40 dark:text-red-300"
-              >
-                {{ good.price.name }}不足
-              </span>
-              <span
-                v-else-if="affordability(good.balance, good.price.count) === null"
-                class="rounded bg-gray-50 px-1.5 py-0.5 text-gray-500 dark:bg-gray-900/40"
-              >
-                余额未确认
-              </span>
-              <span v-if="!good.available" class="rounded bg-gray-100 px-1.5 py-0.5 text-gray-500 dark:bg-gray-900/40">本期不可兑换</span>
-            </div>
-
-            <div class="mt-3 flex flex-wrap items-end gap-2">
-              <BaseInput
-                v-model="counts[good.id]"
-                type="number"
-                label="数量"
-                class="w-20"
-                :min="1"
-                :max="good.remaining === null ? undefined : maxCount(good)"
-              />
-              <BaseButton variant="primary" size="sm" :disabled="!canExchange(good)" @click="requestExchange(good)">
-                兑换
+            <template #actions>
+              <BaseButton class="mt-auto w-full" variant="primary" :disabled="!canExchange(good)" @click="requestExchange(good)">
+                {{ canExchange(good) ? '立即兑换' : statusLabel(good) }}
               </BaseButton>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div v-if="orphanGoods.length" class="space-y-2">
-        <p class="text-xs text-gray-500 font-medium dark:text-gray-400">
-          未归架商品
-        </p>
-        <div class="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
-          <div
-            v-for="good in orphanGoods"
-            :key="good.id"
-            class="border border-gray-200 rounded-xl border-dashed bg-white p-3 dark:border-gray-700 dark:bg-gray-800"
-          >
-            <p class="truncate text-sm font-medium">
-              {{ itemLine(good.reward) }}
-            </p>
-            <p class="mt-0.5 truncate text-xs text-gray-500">
-              {{ formatQuantity(good.price.count) }} {{ good.price.name }} · 货架位 {{ good.slot }}
-            </p>
-            <BaseButton variant="secondary" size="sm" class="mt-2" :disabled="!canExchange(good)" @click="requestExchange(good)">
-              兑换
-            </BaseButton>
-          </div>
+            </template>
+          </GoodsCardShell>
         </div>
       </div>
     </template>

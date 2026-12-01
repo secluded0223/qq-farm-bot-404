@@ -164,8 +164,8 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4">
-    <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-      <div class="min-w-0 flex flex-wrap items-center gap-2 text-sm">
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex min-w-0 flex-wrap items-center gap-2 text-sm">
         <span class="h-8 flex items-center rounded-lg bg-blue-50 px-3 text-xs text-blue-700 dark:bg-blue-900/20 dark:text-blue-300">
           {{ progress?.text || '收藏分未读取' }}
         </span>
@@ -179,7 +179,14 @@ onMounted(() => {
           展台：{{ displayedName || '未设置' }}
         </span>
       </div>
-      <div class="flex shrink-0 flex-wrap items-center gap-2">
+      <BaseButton class="w-24" variant="primary" :loading="loading" @click="refresh">
+        刷新
+      </BaseButton>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50/80 p-2.5 dark:border-gray-700 dark:bg-gray-900/30">
+      <div class="flex flex-wrap items-center gap-2">
+        <slot name="type-tabs" />
         <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
           <button
             v-for="tab in filterTabs"
@@ -194,19 +201,16 @@ onMounted(() => {
             {{ tab.label }}
           </button>
         </div>
-        <BaseButton
-          class="w-36"
-          variant="primary"
-          :loading="acting"
-          :disabled="!currentAccountId || collectionsStore.claimableMilestones.length === 0"
-          @click="claimMilestones"
-        >
-          领取分数奖励（{{ collectionsStore.claimableMilestones.length }}）
-        </BaseButton>
-        <BaseButton class="w-24" variant="primary" :loading="loading" @click="refresh">
-          刷新
-        </BaseButton>
       </div>
+      <BaseButton
+        class="min-w-36 whitespace-nowrap px-4"
+        variant="primary"
+        :loading="acting"
+        :disabled="!currentAccountId || collectionsStore.claimableMilestones.length === 0"
+        @click="claimMilestones"
+      >
+        领取分数奖励（{{ collectionsStore.claimableMilestones.length }}）
+      </BaseButton>
     </div>
 
     <div v-if="!currentAccountId" class="rounded-lg bg-gray-50 p-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">

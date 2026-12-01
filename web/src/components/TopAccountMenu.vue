@@ -90,12 +90,6 @@ function accountDisplayName(acc?: Account | null) {
   return cleanText(acc.uin || acc.qq || acc.id) || '选择账号'
 }
 
-function accountSubtitle(acc?: Account | null) {
-  if (!acc)
-    return ''
-  return cleanText(acc.uin || acc.qq || acc.id)
-}
-
 function avatarSource(acc?: Account | null) {
   if (!acc)
     return ''
@@ -174,7 +168,6 @@ function openCareer() {
 
 const displayName = computed(() => accountDisplayName(currentAccount.value))
 const currentAvatarSrc = computed(() => avatarSource(currentAccount.value))
-const currentSubtitle = computed(() => accountSubtitle(currentAccount.value))
 
 async function openDropdown() {
   updateDropdownPos()
@@ -274,21 +267,18 @@ async function handleAccountSaved() {
           {{ avatarInitial(currentAccount) }}
         </span>
       </div>
-      <div class="min-w-0 flex flex-col">
-        <span class="truncate text-sm text-gray-900 font-semibold dark:text-gray-100">
-          {{ displayName }}
-        </span>
-        <span class="mt-0.5 flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-300">
-          <span
-            v-if="platform"
-            class="rounded px-1 py-0.2 text-xs font-medium leading-tight"
-            :class="getPlatformClass(currentAccount?.platform)"
-          >
-            {{ platform }}
-          </span>
-          <span v-if="currentSubtitle" class="truncate">{{ currentSubtitle }}</span>
-        </span>
-      </div>
+          <div class="min-w-0 flex flex-col items-center">
+            <span class="w-full truncate text-center text-sm text-gray-900 font-semibold dark:text-gray-100">
+              {{ displayName }}
+            </span>
+            <span
+              v-if="platform"
+              class="mt-0.5 rounded px-1 py-0.2 text-xs font-medium leading-tight"
+              :class="getPlatformClass(currentAccount?.platform)"
+            >
+              {{ platform }}
+            </span>
+          </div>
       <div
         class="i-carbon-chevron-down shrink-0 text-gray-400 transition-transform duration-200"
         :class="{ 'rotate-180': showAccountDropdown }"
@@ -346,7 +336,6 @@ async function handleAccountSaved() {
                     >
                       {{ getPlatformLabel(acc.platform) }}
                     </span>
-                    <span v-if="accountSubtitle(acc)" class="text-xs text-gray-500 dark:text-gray-300">{{ accountSubtitle(acc) }}</span>
                   </div>
                 </div>
               </button>

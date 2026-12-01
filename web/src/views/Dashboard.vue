@@ -741,13 +741,13 @@ useIntervalFn(updateCountdowns, 1000)
       </div>
 
       <div class="ui-card metric-card min-h-[168px] flex flex-col justify-between rounded-lg p-5">
-        <div class="grid grid-cols-4 gap-3">
+        <div class="grid grid-cols-2 gap-x-3 gap-y-4 lg:grid-cols-4">
           <div class="min-w-0">
-            <div class="flex items-center gap-1.5 text-xs text-gray-500">
+            <div class="flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-500">
               <img src="/game-config/resource-icons/gold.png" alt="金币" class="h-5 w-5 shrink-0 object-contain">
               金币
             </div>
-            <div class="text-2xl text-yellow-600 font-bold dark:text-yellow-500">
+            <div class="whitespace-nowrap text-[clamp(1.25rem,2.2vw,1.5rem)] text-yellow-600 font-bold dark:text-yellow-500">
               {{ formatGoldAmount(status?.status?.gold || 0) }}
             </div>
             <div
@@ -759,11 +759,11 @@ useIntervalFn(updateCountdowns, 1000)
             </div>
           </div>
           <div class="min-w-0 text-center">
-            <div class="flex items-center justify-center gap-1.5 text-xs text-gray-500">
+            <div class="flex items-center justify-center gap-1.5 whitespace-nowrap text-xs text-gray-500">
               <img src="/game-config/resource-icons/coupon.png" alt="点券" class="h-5 w-5 shrink-0 object-contain">
               点券
             </div>
-            <div class="text-2xl text-emerald-500 font-bold dark:text-emerald-400">
+            <div class="whitespace-nowrap text-[clamp(1.25rem,2.2vw,1.5rem)] text-emerald-500 font-bold dark:text-emerald-400">
               {{ formatCouponAmount(status?.status?.coupon || 0) }}
             </div>
             <div
@@ -775,20 +775,20 @@ useIntervalFn(updateCountdowns, 1000)
             </div>
           </div>
           <div class="min-w-0 text-center">
-            <div class="flex items-center justify-center gap-1.5 text-xs text-gray-500">
+            <div class="flex items-center justify-center gap-1.5 whitespace-nowrap text-xs text-gray-500">
               <img src="/game-config/resource-icons/diamond.png" alt="钻石" class="h-5 w-5 shrink-0 object-contain">
               钻石
             </div>
-            <div class="text-2xl text-cyan-600 font-bold dark:text-cyan-400">
+            <div class="whitespace-nowrap text-[clamp(1.25rem,2.2vw,1.5rem)] text-cyan-600 font-bold dark:text-cyan-400">
               {{ diamondBalance === null ? '--' : formatCouponAmount(diamondBalance) }}
             </div>
           </div>
           <div class="min-w-0 text-right">
-            <div class="flex items-center justify-end gap-1.5 text-xs text-gray-500">
+            <div class="flex items-center justify-end gap-1.5 whitespace-nowrap text-xs text-gray-500">
               <img src="/game-config/resource-icons/gold-bean.png" alt="金豆豆" class="h-5 w-5 shrink-0 object-contain">
               金豆
             </div>
-            <div class="text-2xl text-amber-500 font-bold dark:text-amber-400">
+            <div class="whitespace-nowrap text-[clamp(1.25rem,2.2vw,1.5rem)] text-amber-500 font-bold dark:text-amber-400">
               {{ formatGoldBeanAmount(status?.status?.goldBean || 0) }}
             </div>
           </div>
@@ -868,7 +868,7 @@ useIntervalFn(updateCountdowns, 1000)
               <BaseInput
                 v-model="filter.keyword"
                 placeholder="搜索日志内容"
-                class="min-w-48 flex-1 sm:max-w-72"
+                class="log-filter-input h-10 min-w-48 flex-1 sm:max-w-72"
                 clearable
                 @keyup.enter="onLogSearchTrigger"
                 @clear="onLogSearchTrigger"
@@ -877,7 +877,7 @@ useIntervalFn(updateCountdowns, 1000)
               <BaseSelect
                 v-model="filter.module"
                 :options="modules"
-                class="w-36"
+                class="h-10 w-36"
                 @change="onLogFilterChange"
               />
 
@@ -885,14 +885,14 @@ useIntervalFn(updateCountdowns, 1000)
                 v-if="submoduleOptions.length"
                 v-model="filter.submodule"
                 :options="submoduleOptions"
-                class="w-32"
+                class="h-10 w-32"
                 @change="onLogFilterChange"
               />
 
               <BaseSelect
                 v-model="filter.event"
                 :options="events"
-                class="w-36"
+                class="h-10 w-36"
                 @change="onLogFilterChange"
               />
 
@@ -900,6 +900,7 @@ useIntervalFn(updateCountdowns, 1000)
                 v-if="hasActiveLogFilter"
                 variant="ghost"
                 size="sm"
+                class="h-10"
                 @click="Object.assign(filter, { module: '', submodule: '', event: '', keyword: '' }); onLogFilterChange()"
               >
                 <div class="i-carbon-filter-remove mr-1" />
@@ -909,6 +910,7 @@ useIntervalFn(updateCountdowns, 1000)
               <BaseButton
                 variant="secondary"
                 size="sm"
+                class="h-10"
                 :loading="refreshingLogs"
                 @click="refreshRuntimeLogs"
               >
@@ -919,6 +921,7 @@ useIntervalFn(updateCountdowns, 1000)
               <BaseButton
                 variant="secondary"
                 size="sm"
+                class="h-10"
                 :loading="clearingLogs"
                 @click="clearLogs"
               >
@@ -1067,3 +1070,10 @@ useIntervalFn(updateCountdowns, 1000)
     </div>
   </div>
 </template>
+
+<style scoped>
+:deep(.log-filter-input input) {
+  height: 2.5rem;
+  box-sizing: border-box;
+}
+</style>

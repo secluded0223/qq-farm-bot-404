@@ -1129,6 +1129,18 @@ export function describeOperateResult(data: Record<string, any> | null | undefin
   return { status: 'unknown' as const, message: '牧场操作结果未能确认，请刷新核对，勿重复提交', refreshRequired: true }
 }
 
+/** 仅供购买弹窗使用，不发送给报价或执行接口。 */
+export interface RanchPurchase {
+  itemName: string
+  unitPrice: string
+  currencyLabel: string
+  balance: string | null
+  maxCount: number
+  remaining: number | null
+  canAutoPlace: boolean
+  isFree?: boolean
+}
+
 /** 页面发起一次报价确认流程时携带的意图；note 用于解释不可逆后果，不编造规则。 */
 export interface RanchRequest {
   action: RanchAction
@@ -1136,6 +1148,7 @@ export interface RanchRequest {
   title: string
   note?: string
   danger?: boolean
+  purchase?: RanchPurchase
 }
 
 /** 免报价的直投请求：喂养 / 催产 / 收获 / 清理 / 帮好友生产走这条路。 */

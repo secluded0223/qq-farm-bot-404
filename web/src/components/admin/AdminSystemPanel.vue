@@ -35,10 +35,6 @@ const localSystemConfig = defineModel<SystemConfig>('localSystemConfig', { requi
       系统配置
     </h3>
 
-    <div class="rounded-2xl bg-gray-50 px-4 py-3 text-sm text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-      修改后会直接影响全局连接参数与微信登录行为，保存前建议再次核对目标环境。
-    </div>
-
     <div class="space-y-4">
       <div class="border border-gray-200 rounded-lg bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
         <h4 class="mb-3 flex items-center gap-2 text-base text-gray-900 font-bold dark:text-gray-100">

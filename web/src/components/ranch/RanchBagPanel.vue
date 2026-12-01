@@ -219,28 +219,31 @@ function unitPrice(item: any) {
     </div>
 
     <template v-else>
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="h-9 inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+      <div class="space-y-3">
+        <div class="flex flex-wrap items-center gap-1.5 rounded-lg bg-gray-50 p-1 dark:bg-gray-900/40">
           <button
             v-for="row in FILTERS"
             :key="row.value"
-            class="min-w-20 rounded-md px-3 text-sm font-medium transition"
-            :class="filter === row.value ? 'text-white shadow-sm' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'"
+            type="button"
+            class="rounded-md px-3 py-1.5 text-sm font-medium transition"
+            :class="filter === row.value ? 'text-white shadow-sm' : 'text-gray-600 hover:bg-white hover:text-gray-800 dark:text-gray-300 dark:hover:bg-gray-700/60 dark:hover:text-white'"
             :style="filter === row.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
+            :aria-pressed="filter === row.value"
             @click="filter = row.value"
           >
             {{ row.label }}
+            <span class="ml-1 text-xs opacity-70">({{ row.value === 'all' ? items.length : items.filter(item => kindOf(item) === row.value).length }})</span>
           </button>
         </div>
-        <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-          共 {{ items.length }} 批物品
-        </span>
-        <BaseButton v-if="hasLockable" variant="secondary" size="sm" :aria-pressed="batchLockMode" @click="toggleBatchLockMode">
-          {{ batchLockMode ? '退出批量' : '批量锁定' }}
-        </BaseButton>
-        <BaseButton v-if="!batchLockMode" variant="primary" size="sm" :disabled="!sellable.length" @click="requestSellAll">
-          一键出售产物
-        </BaseButton>
+        <div class="flex flex-wrap items-center gap-2">
+          <BaseButton v-if="hasLockable" :variant="batchLockMode ? 'primary' : 'secondary'" size="sm" :aria-pressed="batchLockMode" @click="toggleBatchLockMode">
+            {{ batchLockMode ? '退出锁定' : '锁定管理' }}
+          </BaseButton>
+          <BaseButton v-if="!batchLockMode" variant="primary" size="sm" :disabled="!sellable.length" @click="requestSellAll">
+            一键出售产物
+          </BaseButton>
+          <span class="ml-auto text-sm text-gray-500">共 {{ items.length }} 批物品</span>
+        </div>
       </div>
 
       <div v-if="batchLockMode" class="flex flex-wrap items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-900/40">
@@ -260,90 +263,95 @@ function unitPrice(item: any) {
         该分类下暂无物品。
       </div>
 
-      <div class="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
+      <div class="grid grid-cols-2 gap-3 2xl:grid-cols-7 lg:grid-cols-5 md:grid-cols-4 sm:grid-cols-3 xl:grid-cols-6">
         <div
           v-for="item in visible"
           :key="item.uid"
-          class="border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+          class="group relative min-w-0 flex flex-col items-center border border-gray-200 rounded-xl bg-white p-3 text-center transition dark:border-gray-700 hover:border-blue-300 dark:bg-gray-800 hover:shadow-md dark:hover:border-blue-700"
+          :class="{
+            'ring-2 ring-amber-500 dark:ring-amber-400': batchLockMode && selectedUids.includes(item.uid),
+            'opacity-50': batchLockMode && !item.lockable,
+          }"
         >
-          <div class="flex items-start gap-2">
-            <img v-if="item.image" :src="item.image" :alt="item.name" class="h-11 w-11 shrink-0 rounded object-contain">
-            <div v-else class="i-carbon-package h-11 w-11 shrink-0 text-2xl text-gray-300" />
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-medium">
-                {{ item.name }} ×{{ formatQuantity(item.count) }}
-              </p>
-              <p v-if="item.sellPrices.length" class="mt-0.5 truncate text-xs text-gray-500">
-                单价 {{ unitPrice(item) }}
-              </p>
-              <p v-else-if="item.can" class="mt-0.5 truncate text-xs text-gray-500">
-                {{ item.can.feed_type }} · 每个 {{ formatSeconds(item.can.speed_up_secs) }}
-              </p>
-              <p v-else-if="item.product" class="mt-0.5 truncate text-xs text-gray-500">
-                重 {{ item.product.weightKg }} kg · 品级 {{ item.product.tier }} · 价格系数 {{ item.product.priceRate }}
-              </p>
-            </div>
-          </div>
+          <button
+            v-if="item.lockable && !batchLockMode"
+            type="button"
+            class="absolute right-2 top-2 h-7 w-7 inline-flex items-center justify-center rounded-md text-gray-400 transition hover:bg-gray-100 dark:hover:bg-gray-700"
+            :class="item.locked ? 'text-amber-600 dark:text-amber-300' : ''"
+            :aria-label="`${item.locked ? '解锁' : '上锁'}${item.name}`"
+            :title="item.locked ? '已锁定，点击解锁' : '锁定此批物品'"
+            @click="requestLock(item)"
+          >
+            <span :class="item.locked ? 'i-carbon-locked' : 'i-carbon-unlocked'" />
+          </button>
 
-          <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span v-if="item.locked" class="rounded bg-gray-100 px-1.5 py-0.5 text-gray-500 dark:bg-gray-900/40">已锁定</span>
+          <div class="mb-2 mt-2 h-[72px] w-[72px] flex items-center justify-center rounded-xl bg-gray-50 dark:bg-gray-700/50">
+            <img v-if="item.image" :src="item.image" :alt="item.name" class="max-h-full max-w-full object-contain" loading="lazy">
+            <div v-else class="i-carbon-package text-3xl text-gray-400" />
+          </div>
+          <div class="mb-1 w-full truncate text-sm font-semibold" :title="item.name">
+            {{ item.name }}
+          </div>
+          <div class="mb-2 text-base text-gray-700 font-semibold tabular-nums dark:text-gray-200">
+            ×{{ formatQuantity(item.count) }}
+          </div>
+          <div class="mb-2 flex min-h-5 flex-wrap items-center justify-center gap-1 text-[10px]">
             <span
               v-if="item.husbandryType"
               class="rounded px-1.5 py-0.5"
               :class="item.husbandryType === '棚'
                 ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
                 : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'"
-            >
-              {{ item.husbandryType }}幼崽
-            </span>
+            >{{ item.husbandryType }}幼崽</span>
             <span v-if="item.giantCub" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">巨大幼崽</span>
-            <span v-if="!actionsFor(item).length" class="rounded bg-gray-50 px-1.5 py-0.5 text-gray-500 dark:bg-gray-900/40">无牧场操作</span>
-            <span v-if="item.canSell && !PRODUCT_TYPES.includes(Number(item.type))" class="rounded bg-sky-50 px-1.5 py-0.5 text-sky-600 dark:bg-sky-950/40 dark:text-sky-300">可单卖</span>
+            <span v-if="item.locked" class="rounded bg-gray-100 px-1.5 py-0.5 text-gray-500 dark:bg-gray-900/40">已锁定</span>
+          </div>
+          <div v-if="item.sellPrices.length" class="mb-2 max-w-full truncate text-[11px] text-gray-400" :title="`单价 ${unitPrice(item)}`">
+            单价 {{ unitPrice(item) }}
           </div>
 
-          <!-- 锁定独立于业务动作：已锁定的物品本来就没有其它动作，混在一个 v-if 里会互相挡住 -->
-          <div v-if="item.lockable" class="mt-3 flex flex-wrap items-center gap-2">
-            <label v-if="batchLockMode" class="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
-              <input
-                v-model="selectedUids"
-                type="checkbox"
-                :value="item.uid"
-                :aria-label="`选择${item.name}`"
-                class="h-4 w-4"
-              >
+          <div class="mt-auto w-full space-y-2 pt-1">
+            <label v-if="batchLockMode && item.lockable" class="min-h-10 flex items-center justify-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+              <input v-model="selectedUids" type="checkbox" :value="item.uid" :aria-label="`选择${item.name}`" class="h-4 w-4 accent-amber-500">
               选择此项
             </label>
-            <BaseButton v-else variant="secondary" size="sm" @click="requestLock(item)">
-              {{ item.locked ? '解锁' : '上锁' }}
-            </BaseButton>
-          </div>
-
-          <div v-if="!batchLockMode && actionsFor(item).length" class="mt-3 flex flex-wrap items-end gap-2">
-            <BaseSelect
-              v-if="item.animalId"
-              v-model="ranchTargets[item.uid]"
-              :options="targetOptions(item)"
-              :placeholder="item.husbandryType ? `选择${item.husbandryType}` : '选择栏舍'"
-              class="min-w-36 flex-1"
-            />
-            <BaseInput
-              v-model="counts[item.uid]"
-              type="number"
-              :label="item.animalId ? '只数' : '个数'"
-              class="w-20"
-              :min="1"
-              :max="Number(item.count) || 1"
-            />
-            <BaseButton
-              v-for="row in actionsFor(item)"
-              :key="row.key"
-              size="sm"
-              :variant="row.primary ? 'primary' : 'secondary'"
-              :disabled="!!item.animalId && row.key === 'place' && !targetOptions(item).length"
-              @click="onAction(item, row.key)"
-            >
-              {{ row.label }}
-            </BaseButton>
+            <template v-else-if="!batchLockMode && actionsFor(item).length">
+              <BaseSelect
+                v-if="item.animalId"
+                v-model="ranchTargets[item.uid]"
+                :options="targetOptions(item)"
+                :placeholder="item.husbandryType ? `选择${item.husbandryType}` : '选择栏舍'"
+                class="w-full min-w-0 text-xs"
+                :aria-label="`${item.name}放养栏舍`"
+              />
+              <div class="flex items-center gap-1">
+                <span class="shrink-0 text-xs text-gray-500 dark:text-gray-300">{{ item.animalId ? '只数' : '个数' }}</span>
+                <BaseInput
+                  v-model="counts[item.uid]"
+                  type="number"
+                  class="ranch-bag-count min-w-0 w-12 shrink-0"
+                  :min="1"
+                  :max="Number(item.count) || 1"
+                  :aria-label="`${item.name}${item.animalId ? '只数' : '个数'}`"
+                />
+                <button
+                  v-for="row in actionsFor(item).filter(action => action.key === 'sell')"
+                  :key="row.key"
+                  type="button"
+                  class="h-10 min-w-0 flex-1 border border-gray-200 rounded-lg bg-white/70 px-1 text-xs text-gray-600 font-medium transition dark:border-gray-600 dark:bg-gray-700/50 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700"
+                  @click="onAction(item, row.key)"
+                >{{ row.label }}</button>
+              </div>
+              <button
+                v-for="row in actionsFor(item).filter(action => action.key !== 'sell')"
+                :key="row.key"
+                type="button"
+                class="h-10 w-full rounded-lg px-2 text-xs text-white font-medium shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 hover:brightness-105"
+                style="background: var(--theme-primary)"
+                :disabled="!!item.animalId && row.key === 'place' && !targetOptions(item).length"
+                @click="onAction(item, row.key)"
+              >{{ row.label }}</button>
+            </template>
           </div>
         </div>
       </div>

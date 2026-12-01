@@ -69,7 +69,27 @@ body {
   transition-duration: 80ms;
 }
 .base-input, .base-select-trigger {
-  min-height: 2.75rem;
+  min-height: 2.5rem;
+}
+
+/* Shared sizing for native form controls that cannot use the base components. */
+.ui-form-control {
+  min-height: 2.5rem;
+  border: 1px solid var(--surface-border-strong);
+  border-radius: 0.5rem;
+  background: var(--input-bg);
+  padding: 0.5rem 0.75rem;
+  color: inherit;
+  outline: none;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+.ui-form-control:focus {
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 18%, transparent);
+}
+.ui-form-control:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 @media (pointer: coarse) {
@@ -80,7 +100,11 @@ body {
     min-width: 44px;
   }
   .base-input, .base-textarea, .base-select-trigger {
+    min-height: 44px;
     font-size: 1rem;
+  }
+  .ui-form-control {
+    min-height: 44px;
   }
 }
 

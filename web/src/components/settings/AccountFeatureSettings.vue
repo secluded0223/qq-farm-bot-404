@@ -957,13 +957,13 @@ watch(() => props.currentAccountId, loadQixiFriends)
                 </div>
                 <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <label class="text-xs text-gray-500">比价好友上限（1–200）
-                    <input v-model.number="automation.automation.yishu_scan_friend_limit" type="number" min="1" max="200" class="mt-1 w-full border rounded p-2 dark:bg-gray-900" />
+                    <input v-model.number="automation.automation.yishu_scan_friend_limit" type="number" min="1" max="200" class="ui-form-control mt-1 w-full dark:bg-gray-900" />
                   </label>
                   <label class="text-xs text-gray-500">比价间隔分钟（5–720）
-                    <input v-model.number="automation.automation.yishu_scan_interval_minutes" type="number" min="5" max="720" class="mt-1 w-full border rounded p-2 dark:bg-gray-900" />
+                    <input v-model.number="automation.automation.yishu_scan_interval_minutes" type="number" min="5" max="720" class="ui-form-control mt-1 w-full dark:bg-gray-900" />
                   </label>
                   <label class="text-xs text-gray-500">起卖数量（1–10000）
-                    <input v-model.number="automation.automation.yishu_sell_min_count" type="number" min="1" max="10000" class="mt-1 w-full border rounded p-2 dark:bg-gray-900" />
+                    <input v-model.number="automation.automation.yishu_sell_min_count" type="number" min="1" max="10000" class="ui-form-control mt-1 w-full dark:bg-gray-900" />
                   </label>
                   <BaseSelect v-model="automation.automation.yishu_sell_after_time" label="开始售卖时间" :options="yishuSellTimeOptions" />
                 </div>
@@ -994,12 +994,12 @@ watch(() => props.currentAccountId, loadQixiFriends)
                 </div>
                 <div v-if="showMilkTeaBusiness" class="grid mt-3 gap-3 sm:grid-cols-2">
                   <label class="text-sm">雇佣时长
-                    <select v-model.number="automation.automation.milk_tea_hire_duration" class="mt-1 w-full border rounded p-2 dark:bg-gray-900">
+                    <select v-model.number="automation.automation.milk_tea_hire_duration" class="ui-form-control mt-1 w-full dark:bg-gray-900">
                       <option :value="1">4 小时</option><option :value="2">12 小时</option><option :value="3">24 小时</option>
                     </select>
                   </label>
                   <label class="text-sm">雇佣类型
-                    <select v-model.number="automation.automation.milk_tea_hire_talent" class="mt-1 w-full border rounded p-2 dark:bg-gray-900">
+                    <select v-model.number="automation.automation.milk_tea_hire_talent" class="ui-form-control mt-1 w-full dark:bg-gray-900">
                       <option :value="0">任意好友</option><option :value="9001">金牌销售</option><option :value="9002">金牌宣传</option><option :value="9003">金牌服务</option><option :value="9004">实习员工（默默搬砖）</option>
                     </select>
                   </label>

@@ -54,7 +54,8 @@ onBeforeUnmount(() => alive = false)
  */
 const blacklistGids = ref<number[]>([])
 const blacklistedSet = computed(() => new Set(blacklistGids.value))
-const showBlacklist = ref(false)
+type FriendTab = 'friends' | 'blacklist'
+const activeTab = ref<FriendTab>('friends')
 const toggling = ref('')
 /** 名单读取态：失败时不冒充「空名单」，否则界面会让人以为黑名单被清空了。 */
 const blacklistLoading = ref(false)
@@ -300,7 +301,7 @@ onMounted(() => {
 watch(currentAccountId, () => {
   blacklistGids.value = []
   blacklistError.value = ''
-  showBlacklist.value = false
+  activeTab.value = 'friends'
   details.value = {}
   detailErrors.value = {}
   pendingGid.value = ''
@@ -318,22 +319,67 @@ watch(currentAccountId, () => {
     </div>
 
     <template v-else>
-      <div class="flex flex-wrap items-center gap-2">
-        <template v-if="!showBlacklist">
-          <BaseInput v-model="keyword" placeholder="搜索好友昵称或 GID" class="w-56" clearable />
-          <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-            共 {{ friends.length }} 位好友
+      <!-- 顶部：Tab 在左、搜索在右同一行，与农场好友页一致 -->
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="flex shrink-0 border-b border-gray-200 dark:border-gray-700">
+        <button
+          type="button"
+          class="flex items-center gap-2 px-4 py-3 text-sm font-medium transition-colors"
+          :class="activeTab === 'friends'
+            ? 'border-b-2'
+            : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
+          :style="activeTab === 'friends'
+            ? { borderColor: 'var(--theme-primary)', color: 'var(--theme-primary)' }
+            : {}"
+          @click="activeTab = 'friends'"
+        >
+          <div class="i-carbon-user-multiple" />
+          好友列表
+        </button>
+        <button
+          type="button"
+          class="flex items-center gap-2 px-4 py-3 text-sm font-medium transition-colors"
+          :class="activeTab === 'blacklist'
+            ? 'border-b-2'
+            : 'text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300'"
+          :style="activeTab === 'blacklist'
+            ? { borderColor: 'var(--theme-primary)', color: 'var(--theme-primary)' }
+            : {}"
+          @click="activeTab = 'blacklist'"
+        >
+          <div class="i-carbon-list-blocked" />
+          黑名单
+          <span
+            v-if="blacklistGids.length"
+            class="rounded-full bg-red-100 px-1.5 py-0.5 text-xs text-red-600 dark:bg-red-900/30 dark:text-red-400"
+          >
+            {{ blacklistGids.length }}
           </span>
-        </template>
-        <span v-else class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-          黑名单 {{ blacklistGids.length }} 位
-        </span>
-        <BaseButton variant="ghost" size="sm" @click="showBlacklist = !showBlacklist">
-          {{ showBlacklist ? '返回好友列表' : '牧场黑名单' }}
-        </BaseButton>
+        </button>
       </div>
 
-      <template v-if="showBlacklist">
+        <div class="flex min-w-0 items-center justify-end gap-3">
+          <template v-if="activeTab === 'friends'">
+            <div class="relative h-10 w-full sm:w-56">
+              <div class="i-carbon-search absolute left-3 top-1/2 text-gray-400 -translate-y-1/2" />
+              <input
+                v-model="keyword"
+                type="text"
+                placeholder="搜索好友..."
+                class="h-full w-full border border-gray-300 rounded-lg bg-white py-2 pl-10 pr-4 text-sm dark:border-gray-600 focus:border-blue-500 dark:bg-gray-700 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+              >
+            </div>
+            <span v-if="friends.length" class="shrink-0 text-sm text-gray-500">
+              共 {{ visibleFriends.length }}/{{ friends.length }} 位好友
+            </span>
+          </template>
+          <template v-else>
+            <span class="shrink-0 text-sm text-gray-500">共 {{ blacklistGids.length }} 人</span>
+          </template>
+        </div>
+      </div>
+
+      <template v-if="activeTab === 'blacklist'">
         <p class="rounded-lg bg-gray-50 px-3 py-2 text-[11px] text-gray-500 leading-5 dark:bg-gray-900/40 dark:text-gray-400">
           黑名单里的好友不会被自动巡查、偷取或清理；拜访时被服务端判定「不是好友」的对象也会自动加入。
         </p>

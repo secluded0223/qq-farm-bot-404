@@ -665,21 +665,22 @@ async function handleBatchAddKnownFriendGids() {
 <template>
   <div class="p-4">
     <template v-if="scene === 'farm'">
-      <FriendsPageHeader
-        v-model:search-keyword="searchKeyword"
-        :active-tab="activeTab"
-        :friends-count="friends.length"
-        :filtered-friends-count="filteredFriends.length"
-        :blacklist-count="blacklist.length"
-        :interact-records-count="interactRecords.length"
-        :filtered-interact-records-count="filteredInteractRecords.length"
-      />
-
-      <FriendsTabs
-        v-model:active-tab="activeTab"
-        :tabs="TABS"
-        :blacklist-count="blacklist.length"
-      />
+      <div class="mb-4 flex min-w-0 items-center justify-between gap-4">
+        <FriendsTabs
+          v-model:active-tab="activeTab"
+          :tabs="TABS"
+          :blacklist-count="blacklist.length"
+        />
+        <FriendsPageHeader
+          v-model:search-keyword="searchKeyword"
+          :active-tab="activeTab"
+          :friends-count="friends.length"
+          :filtered-friends-count="filteredFriends.length"
+          :blacklist-count="blacklist.length"
+          :interact-records-count="interactRecords.length"
+          :filtered-interact-records-count="filteredInteractRecords.length"
+        />
+      </div>
 
       <div v-if="showInitialLoading" class="flex justify-center py-12">
         <div class="i-svg-spinners-90-ring-with-bg text-4xl text-blue-500" />
@@ -999,7 +1000,7 @@ async function handleBatchAddKnownFriendGids() {
       </template>
     </template>
 
-    <RanchSceneHost v-else view="friends" title="好友牧场" icon="i-carbon-user-multiple">
+    <RanchSceneHost v-else view="friends" title="好友牧场" icon="i-carbon-user-multiple" :hide-header="true">
       <template #default="{ state, onRequest, onDirect }">
         <RanchFriendsPanel :state="state" @request="onRequest" @direct="onDirect" />
       </template>

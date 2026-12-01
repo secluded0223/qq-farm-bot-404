@@ -15,7 +15,7 @@ const grassInputs = ref<Record<string, string>>({})
 const hourglass = computed(() => props.state?.hourglassSeconds ?? null)
 
 function facilities() {
-  return props.state?.facilities || []
+  return [...(props.state?.facilities || [])].sort((left, right) => Number(left.isGrassMachine) - Number(right.isGrassMachine))
 }
 
 function grassDefault(facility: RanchFacility) {
@@ -122,11 +122,12 @@ function pendingText(facility: RanchFacility) {
       暂未读取到牧场设施。
     </div>
 
-    <div
-      v-for="facility in facilities()"
-      :key="facility.id"
-      class="border border-gray-200 rounded-xl bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
-    >
+    <div v-if="facilities().length" class="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div
+        v-for="facility in facilities()"
+        :key="facility.id"
+        class="border border-gray-200 rounded-xl bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+      >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex items-center gap-2">
           <span class="text-sm font-semibold">{{ facility.name }}</span>
@@ -185,11 +186,11 @@ function pendingText(facility: RanchFacility) {
         <p class="text-[11px] text-gray-500">
           消耗速率 {{ facility.feed?.consumeRate ?? '—' }}、投喂状态码 {{ facility.feed?.status ?? '—' }}：服务端未提供单位与取值释义，此处原样展示。
         </p>
-        <div class="flex flex-wrap items-end gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="shrink-0 text-sm text-gray-600 dark:text-gray-300">补充数量</span>
           <BaseInput
             v-model="grassInputs[facility.id]"
             type="number"
-            label="补充数量"
             class="w-32"
             :min="0"
             :max="roomText(facility)"
@@ -241,6 +242,7 @@ function pendingText(facility: RanchFacility) {
             完成升级
           </BaseButton>
         </div>
+      </div>
       </div>
     </div>
   </div>

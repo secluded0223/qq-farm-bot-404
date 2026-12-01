@@ -16,7 +16,7 @@ const activeTab = defineModel<FriendTabKey>('activeTab', { required: true })
 </script>
 
 <template>
-  <div class="mb-4 flex border-b border-gray-200 dark:border-gray-700">
+  <div class="flex shrink-0 border-b border-gray-200 dark:border-gray-700">
     <button
       v-for="tab in tabs"
       :key="tab.key"

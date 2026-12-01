@@ -386,7 +386,7 @@ function formatGrowTime(seconds: any) {
         暂无数据
       </div>
 
-      <div v-else-if="activeTab === 'crops'" class="space-y-4">
+      <div v-else-if="activeTab === 'crops'" class="space-y-2">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="flex items-center gap-3">
             <div class="i-carbon-sprout text-xl text-green-500" />
@@ -426,7 +426,7 @@ function formatGrowTime(seconds: any) {
           </div>
         </div>
 
-        <div class="p-4 space-y-4">
+        <div class="px-4 pb-4 pt-0 space-y-4">
           <div class="block sm:hidden space-y-4">
             <div v-for="(item, idx) in sortedList" :key="idx" class="border border-gray-200 rounded-lg bg-white p-4 shadow dark:border-gray-700 dark:bg-gray-800">
               <div class="mb-3 flex items-start gap-3">
