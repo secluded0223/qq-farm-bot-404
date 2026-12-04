@@ -29,7 +29,7 @@ function mountFriendRoutes(app: Application, ctx: AdminContext): void {
 
         try {
             const list = await ctx.provider.getFriends(id, forceSync, true);
-            res.json({ ok: true, ...list });
+            res.json({ ok: true, data: Array.isArray(list) ? list : (list?.data || []) });
         } catch (e: any) {
             handleApiError(res, e);
         }
@@ -41,7 +41,7 @@ function mountFriendRoutes(app: Application, ctx: AdminContext): void {
         if (!id) return res.status(400).json({ ok: false });
         try {
             const list = await ctx.provider.getFriendsCache(id, true);
-            res.json({ ok: true, ...list });
+            res.json({ ok: true, data: Array.isArray(list) ? list : (list?.data || []) });
         } catch (e: any) {
             handleApiError(res, e);
         }

@@ -10,6 +10,8 @@ const store = require('../../models/store');
 const { addOrUpdateAccount, deleteAccount } = store;
 const { findAccountByRef } = require('../../services/account-resolver');
 const { updateRuntimeConfig, getRuntimeConfig, getDefaultSystemConfig, getDevicePresets, getTimeZoneOptions } = require('../../config/config');
+const { readLedger } = require('../../services/currency-ledger');
+const { readFarmLedger, readRanchLedger } = require('../../services/operation-ledger');
 
 const {
     getAccId,
@@ -552,11 +554,19 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
+    const fallbackLoginSettings = {
+        wechatQrLogin: true,
+        qqQrLogin: false,
+        napCatEndpoint: '',
+        napCatSignature: '',
+        wxKickoutRelogin: { enabled: false, delayMinutes: 0, dailyLimit: 5, validUntil: '' },
+    };
+
     app.get('/api/settings/login-config', (_req: Request, res: Response) => {
         try {
             const loginSettings = store.getLoginSettings
                 ? store.getLoginSettings()
-                : { wechatQrLogin: true, qqQrLogin: false, napCatEndpoint: '', napCatSignature: '' };
+                : fallbackLoginSettings;
             res.json({ ok: true, data: loginSettings });
         } catch (e: any) {
             handleApiError(res, e);
@@ -566,15 +576,88 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
     app.post('/api/settings/login-config', (req: Request, res: Response) => {
         try {
             const body = (req.body && typeof req.body === 'object') ? req.body : {};
+            const patch: Record<string, any> = {};
+            for (const key of ['wechatQrLogin', 'qqQrLogin', 'napCatEndpoint', 'napCatSignature', 'wxKickoutRelogin']) {
+                if (Object.hasOwn(body, key)) patch[key] = body[key];
+            }
             const loginSettings = store.setLoginSettings
-                ? store.setLoginSettings({
-                    wechatQrLogin: body.wechatQrLogin,
-                    qqQrLogin: body.qqQrLogin,
-                    napCatEndpoint: body.napCatEndpoint,
-                    napCatSignature: body.napCatSignature,
-                })
-                : { wechatQrLogin: true, qqQrLogin: false, napCatEndpoint: '', napCatSignature: '' };
+                ? store.setLoginSettings(patch)
+                : fallbackLoginSettings;
             res.json({ ok: true, data: loginSettings });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
+    // 微信被踢自动连回状态（只读）。当前后端未运行独立的状态机，这里按账号
+    // 实际保存的凭据给出绑定/可用/到期信息，供面板「微信被踢自动连回」卡片展示。
+    app.get('/api/settings/wx-reconnect/status', (req: Request, res: Response) => {
+        try {
+            const accountId = getAccId(ctx, req);
+            const loginSettings: any = store.getLoginSettings ? store.getLoginSettings() : fallbackLoginSettings;
+            const cfg: any = loginSettings.wxKickoutRelogin || fallbackLoginSettings.wxKickoutRelogin;
+            const account: any = getAccountList(ctx).find((item: any) => String(item.id) === String(accountId)) || null;
+            const hasRefresh = !!(account && account.refreshtoken);
+            const expiresAt = Number(account && account.expires_at) || 0;
+            const lastSuccessAt = Number(account && account.wxCredentialRefreshedAt) || 0;
+            const expired = expiresAt > 0 && expiresAt <= Date.now();
+            res.json({
+                ok: true,
+                data: {
+                    enabled: cfg.enabled === true,
+                    bound: hasRefresh,
+                    blocked: hasRefresh && expired,
+                    credentialReady: hasRefresh && !expired,
+                    pending: false,
+                    nextRunAt: 0,
+                    attempts: 0,
+                    failures: 0,
+                    expiresAt,
+                    lastSuccessAt,
+                    delayMinutes: cfg.delayMinutes,
+                    dailyLimit: cfg.dailyLimit,
+                    validUntil: cfg.validUntil,
+                },
+            });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
+    // API: 货币流水（worker 写入磁盘，主进程直接读文件，账号未运行时也能查历史）
+    app.get('/api/currency-ledger', (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+        try {
+            const data = readLedger(id, {
+                days: req.query.days,
+                currency: req.query.currency,
+                limit: req.query.limit,
+                before: req.query.before ? String(req.query.before) : '',
+            });
+            res.json({ ok: true, data });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
+    // API: 农作物流水 / 牧场流水（同一套查询参数，scene 决定读哪个账本）
+    app.get('/api/operation-ledger', (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+        const scene = String(req.query.scene || 'farm');
+        if (scene !== 'farm' && scene !== 'ranch') {
+            return res.status(400).json({ ok: false, error: 'scene 只能是 farm 或 ranch' });
+        }
+        try {
+            const query = {
+                days: req.query.days,
+                op: req.query.op ? String(req.query.op) : '',
+                limit: req.query.limit,
+                before: req.query.before ? String(req.query.before) : '',
+            };
+            const data = scene === 'ranch' ? readRanchLedger(id, query) : readFarmLedger(id, query);
+            res.json({ ok: true, data });
         } catch (e: any) {
             handleApiError(res, e);
         }
