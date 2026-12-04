@@ -122,7 +122,7 @@ const grassBlockedCount = computed(() => ranches.value
 <template>
   <div class="space-y-3">
     <div v-if="!state" class="rounded-lg bg-gray-50 px-6 py-8 text-center text-sm text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
-      尚未读到牧场数据，请先点击上方「刷新」。
+      尚未读到牧场数据，请稍候片刻或重新进入该页面。
     </div>
 
     <div v-else-if="!ranches.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">

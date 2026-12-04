@@ -124,7 +124,7 @@ function giantText(animal: any) {
 <template>
   <div class="space-y-3">
     <div v-if="!state?.book" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">
-      牧场图鉴数据未下发，请点击刷新重新读取。
+      牧场图鉴数据未下发，请稍候或重新进入该页面。
     </div>
 
     <template v-else>

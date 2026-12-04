@@ -282,7 +282,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <RanchSceneHost v-else view="illustrated" title="牧场图鉴" icon="i-carbon-book">
+    <RanchSceneHost v-else view="illustrated" title="牧场图鉴" icon="i-carbon-book" :hide-header="true">
       <template #default="{ state, onRequest }">
         <RanchIllustratedPanel :state="state" @request="onRequest" />
       </template>

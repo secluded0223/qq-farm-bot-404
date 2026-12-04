@@ -286,6 +286,7 @@ watch(() => props.show, (newVal) => {
   if (newVal) {
     errorMessage.value = ''
     void loadQqCapability()
+    const beforeTab = activeTab.value
     if (props.editData) {
       activeTab.value = 'wx'
       form.name = props.editData.name || ''
@@ -301,6 +302,13 @@ watch(() => props.show, (newVal) => {
       form.platform = 'qq'
       wxAccountName.value = ''
       qqAccountName.value = ''
+    }
+    // 打开弹窗即自动获取二维码：activeTab 未变化时 watch(activeTab) 不会触发，这里主动补一次
+    if (!props.editData && activeTab.value === beforeTab) {
+      if (activeTab.value === 'wx')
+        void loadWxQRCode()
+      else if (activeTab.value === 'qq')
+        void startQqLogin()
     }
   }
   else {
