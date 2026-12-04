@@ -7,6 +7,7 @@ import api from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
 import FriendsFriendList from '@/components/friends/FriendsFriendList.vue'
 import FriendsPageHeader from '@/components/friends/FriendsPageHeader.vue'
+import FriendsRemovedCard from '@/components/friends/FriendsRemovedCard.vue'
 import FriendsSyncSettings from '@/components/friends/FriendsSyncSettings.vue'
 import FriendsTabs from '@/components/friends/FriendsTabs.vue'
 import RanchFriendsPanel from '@/components/ranch/RanchFriendsPanel.vue'
@@ -48,6 +49,7 @@ const TABS = [
   { key: 'friends', label: '好友列表', icon: 'i-carbon-user-multiple' },
   { key: 'blacklist', label: '好友黑名单', icon: 'i-carbon-list-blocked' },
   { key: 'visitors', label: '最近访客', icon: 'i-carbon-user-activity' },
+  { key: 'removed', label: '消失的好友', icon: 'i-carbon-user-multiple' },
 ] as const
 
 const activeTab = ref<FriendTabKey>('friends')
@@ -796,6 +798,10 @@ async function handleBatchAddKnownFriendGids() {
               @delete-friend="handleDeleteFriend"
             />
           </template>
+        </div>
+
+        <div v-else-if="activeTab === 'removed'" class="space-y-4">
+          <FriendsRemovedCard />
         </div>
 
         <div v-else-if="activeTab === 'blacklist'" class="space-y-4">

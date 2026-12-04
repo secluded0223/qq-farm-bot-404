@@ -8,6 +8,7 @@ export {};
  */
 
 const store = require('../../models/store');
+const friendWatch = require('../../services/friend-watch');
 const { normalizeKnownFriendGidSyncCooldownSec, normalizeFriendsListCacheTtlSec, INTERVAL_MAX_SEC } = require('../../models/store/shared-state');
 
 const {
@@ -29,7 +30,32 @@ function mountFriendRoutes(app: Application, ctx: AdminContext): void {
 
         try {
             const list = await ctx.provider.getFriends(id, forceSync, true);
-            res.json({ ok: true, data: Array.isArray(list) ? list : (list?.data || []) });
+            const friends = Array.isArray(list) ? list : (list?.data || []);
+            // 每次成功拿到完整好友列表时更新「近期消失的好友」快照（空列表内部会忽略）。
+            try { friendWatch.observeFriendList(id, friends); } catch {}
+            res.json({ ok: true, data: friends });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
+    // 近期消失的好友（疑似删除/离开）：快照比对得出，仅供参考。
+    app.get('/api/friend-removed', (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+        try {
+            res.json({ ok: true, data: friendWatch.getFriendWatch(id) });
+        } catch (e: any) {
+            handleApiError(res, e);
+        }
+    });
+
+    app.post('/api/friend-removed/clear', (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+        try {
+            friendWatch.clearFriendWatch(id);
+            res.json({ ok: true });
         } catch (e: any) {
             handleApiError(res, e);
         }
