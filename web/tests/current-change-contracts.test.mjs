@@ -54,7 +54,8 @@ test('无关的背包种子优先级改动保持数组安全守卫', () => {
   assert.match(source, /priorityIds/)
 })
 
-test('前端类型契约覆盖 autoStart 与自动连回配置', () => {
-  assert.match(read('core/src/types/account.ts'), /autoStart\?:\s*boolean/)
+test('前端类型契约覆盖自动启动与自动连回配置', () => {
+  // 账号级 autoStart 已统一为系统级 autoStartAccounts（core/src/types/config.ts）
+  assert.match(read('core/src/types/config.ts'), /autoStartAccounts\?:\s*boolean/)
   assert.match(read('core/src/types/config.ts'), /interface WxKickoutReloginConfig/)
 })

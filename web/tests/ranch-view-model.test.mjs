@@ -387,14 +387,18 @@ test('两阶段协议：execute 必须回传报价签名，skipped 报价不发�
   assert.equal(buildRanchExecuteBody('sell', { uid: '9527' }, { expected: { signature: 'sig-1' } }).ok, false)
 })
 
-test('直投协议：喂养 / 催产 / 收获 / 清理 / 帮好友生产免报价，其余动作仍强制走报价', () => {
+test('直投协议：喂养 / 催产 / 收获 / 清理 / 帮好友生产 / 添加罐头 / 补充牧草免报价，其余交易动作仍强制走报价', () => {
   // 免报价动作：带上 direct 标记，且不带 expected。
-  for (const action of ['feed', 'produce', 'harvest', 'clean', 'produceFriend']) {
+  for (const action of ['feed', 'produce', 'harvest', 'clean', 'produceFriend', 'useCan', 'fillGrass']) {
     assert.equal(isRanchDirectAction(action), true, `${action} 应走直投`)
   }
   assert.deepEqual(buildRanchDirectBody('harvest', { all: true }), { ok: true, body: { all: true, direct: true } })
   assert.deepEqual(buildRanchDirectBody('clean', {}), { ok: true, body: { direct: true } })
   assert.deepEqual(buildRanchDirectBody('feed', { all: true, bucketType: 2 }), { ok: true, body: { all: true, bucketType: 2, direct: true } })
+  // 添加罐头、补充牧草也走直投：只发白名单字段 + direct 标记。
+  assert.deepEqual(buildRanchDirectBody('useCan', { uid: '9527', count: 3 }), { ok: true, body: { uid: '9527', count: 3, direct: true } })
+  assert.deepEqual(buildRanchDirectBody('fillGrass', { facilityId: '777' }), { ok: true, body: { facilityId: '777', direct: true } })
+  assert.equal(buildRanchDirectBody('fillGrass', {}).ok, false, '缺 facilityId 不能直发')
 
   // 直投同样受白名单与必填约束，未知字段不会漏发。
   assert.equal(buildRanchDirectBody('produce', { ranchId: '1:101', animalId: 5001 }).ok, true)
@@ -406,7 +410,7 @@ test('直投协议：喂养 / 催产 / 收获 / 清理 / 帮好友生产免报�
   assert.equal(buildRanchDirectBody('feed', { animalId: 5001 }).ok, false)
 
   // 交易类动作不能借 direct 绕开成本确认。
-  for (const action of ['sell', 'buy', 'release', 'upgrade', 'useCan']) {
+  for (const action of ['sell', 'buy', 'release', 'upgrade']) {
     assert.equal(isRanchDirectAction(action), false, `${action} 不应走直投`)
     assert.equal(buildRanchDirectBody(action, { uid: '9527', count: 1, all: true }).ok, false)
   }
