@@ -289,8 +289,8 @@ async function handleLogout() {
         </button>
       </div>
 
-      <div class="mt-1 flex items-center justify-between text-xs font-mono opacity-70" style="color: var(--theme-text);">
-        <span class="flex items-center gap-1.5">
+      <div class="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-mono opacity-70" style="color: var(--theme-text);">
+        <span class="flex items-center gap-1.5 whitespace-nowrap">
           v{{ version }}
           <button
             v-if="updateStore.status?.hasUpdate || updateStore.status?.state === 'running'"
@@ -304,16 +304,9 @@ async function handleLogout() {
             {{ updateStore.status?.state === 'running' ? '更新中' : '新版本' }}
           </button>
         </span>
-        <div class="flex items-center gap-2">
-          <a
-            href="https://github.com/xxxscarlxrd404/qq-farm-bot"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="transition-opacity hover:opacity-70"
-            title="打开 GitHub 项目主页"
-          >xxxscarlxrd404</a>
+        <div class="flex shrink-0 items-center gap-2">
           <button
-            class="flex items-center gap-1 rounded px-1.5 py-0.5 transition-opacity disabled:opacity-40 hover:opacity-70"
+            class="flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 transition-opacity disabled:opacity-40 hover:opacity-70"
             :disabled="logoutLoading"
             title="退出登录并返回登录页"
             @click="handleLogout"
