@@ -8,13 +8,11 @@ import AccountFeatureSettings from '@/components/settings/AccountFeatureSettings
 import AccountKeepAliveCard from '@/components/settings/AccountKeepAliveCard.vue'
 import AccountSettingsTab from '@/components/settings/AccountSettingsTab.vue'
 import OfflineReminderCard from '@/components/settings/OfflineReminderCard.vue'
-import WxKickoutReloginCard from '@/components/settings/WxKickoutReloginCard.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountSettings } from '@/composables/settings/useAccountSettings'
 import { useAutomationSettings } from '@/composables/settings/useAutomationSettings'
 import { useStrategySettings } from '@/composables/settings/useStrategySettings'
 import { useUserSettings } from '@/composables/settings/useUserSettings'
-import { useWxKickoutRelogin } from '@/composables/settings/useWxKickoutRelogin'
 import { useAdminSystemConfig } from '@/composables/useAdminSystemConfig'
 import { useSettingStore } from '@/stores/setting'
 
@@ -140,15 +138,6 @@ const {
 } = useAccountSettings(showAlert)
 
 const {
-  wxKickoutReloginConfig,
-  wxKickoutReloginStatus,
-  wxKickoutReloginError,
-  wxKickoutReloginSaving,
-  loadWxKickoutRelogin,
-  saveWxKickoutRelogin,
-} = useWxKickoutRelogin({ currentAccountId, showAlert })
-
-const {
   localAutomationSettings,
   fertilizerLandTypeOptions,
   fertilizerOptions,
@@ -247,7 +236,6 @@ onMounted(async () => {
   await loadSystemConfig()
   await fetchAccounts()
   selectFirstAccountIfNeeded()
-  await loadWxKickoutRelogin()
   if (currentAccountId.value) {
     await loadStrategyData()
     syncLocalAutomationSettings()
@@ -364,13 +352,6 @@ onMounted(async () => {
             :show-save="false"
             @open-docs="openChannelDocs"
             @test="handleTestOffline"
-          />
-          <WxKickoutReloginCard
-            v-model:config="wxKickoutReloginConfig"
-            :status="wxKickoutReloginStatus"
-            :error="wxKickoutReloginError"
-            :saving="wxKickoutReloginSaving"
-            @save="saveWxKickoutRelogin"
           />
         </div>
 
