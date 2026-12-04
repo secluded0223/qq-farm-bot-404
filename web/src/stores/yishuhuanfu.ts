@@ -361,7 +361,12 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
     loading.value = true
     try {
       const { data } = await api.get(ACTIVITY_API, { headers: headers(targetId) })
-      if (!isCurrent(targetId, gen) || !data?.ok) return false
+      if (!isCurrent(targetId, gen)) return false
+      if (!data?.ok) {
+        // 后端把业务失败包成 HTTP 200 + {ok:false, error}，这里必须透出真实原因，否则只剩笼统的“刷新失败”。
+        error.value = text(data?.error) || '以薯换福数据加载失败'
+        return false
+      }
       const incoming = normalizeActivity(responsePayload(data.data))
       // 快照不携带 cmd 97 目录：保留上一次已加载的真实档位，避免轮询把目录闪回骨架。
       if (incoming && catalog.value.length && catalogAccountId.value === targetId) {
