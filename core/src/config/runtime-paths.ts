@@ -1,6 +1,7 @@
 export {};
 const fs = require('node:fs');
 const path = require('node:path');
+const { resolveRuntimePaths, resolveWebRootInfo } = require('@qq-farm-bot/session-contract');
 const isPackaged: boolean = !!(process as any).pkg;
 
 function getResourceRoot(): string {
@@ -16,6 +17,21 @@ function getResourcePath(...segments: string[]): string {
 
 function getAppRootForWritable(): string {
     return isPackaged ? path.dirname(process.execPath) : path.join(__dirname, '../..');
+}
+
+function getRuntimePaths() {
+    const appRoot = getAppRootForWritable();
+    return resolveRuntimePaths({
+        appRoot,
+        isPackaged,
+        defaultRuntimeDir: isPackaged ? path.join(appRoot, 'runtime') : path.resolve(appRoot, '../runtime'),
+        defaultResourceRoot: getResourceRoot(),
+        defaultWebRoot: path.resolve(__dirname, '../../../web/dist'),
+    });
+}
+
+function getWebRootInfo() {
+    return resolveWebRootInfo(getRuntimePaths().runtimeDir, path.resolve(__dirname, '../../../web/dist'));
 }
 
 function getDataDir(): string {
@@ -40,6 +56,8 @@ function getShareFilePath(): string {
 module.exports = {
     isPackaged,
     getResourcePath,
+    getRuntimePaths,
+    getWebRootInfo,
     getDataDir,
     getDataFile,
     ensureDataDir,

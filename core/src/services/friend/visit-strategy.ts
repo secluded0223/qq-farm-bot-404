@@ -928,6 +928,15 @@ export function clearFriendsListCache(): void {
     recentHelp.clear();
 }
 
+/**
+ * 当前好友列表是否为「部分结果」。
+ * 上游重构后列表一次拉取完整名单，不再维护 partial 标记；保留该接口恒返回 false，
+ * 以兼容 friend/index.ts 的对外导出。
+ */
+export function isFriendsListPartial(): boolean {
+    return false;
+}
+
 export function removeFriendFromFriendsListCache(friendGid: any): void {
     const gid: number = toNum(friendGid);
     if (!gid) return;

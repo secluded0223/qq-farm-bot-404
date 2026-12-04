@@ -1,4 +1,5 @@
 import type { AccountConfig, GlobalConfig, LoginSettings, OfflineReminder } from '../../types/config';
+import { normalizeNotificationTypes } from '../../config/notification-types';
 import {
     ALLOWED_PLANTING_STRATEGIES,
     ALLOWED_BAG_SEED_FALLBACK_STRATEGIES,
@@ -53,6 +54,8 @@ let systemConfigMigrated: boolean = false;
 let accountFallbackConfig: AccountConfig;
 
 const DEFAULT_OFFLINE_REMINDER: OfflineReminder = {
+    notificationTypes: normalizeNotificationTypes(),
+    channels: [],
     channel: 'webhook',
     reloginUrlMode: 'none',
     endpoint: '',

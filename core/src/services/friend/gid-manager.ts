@@ -73,6 +73,16 @@ export function clearAllInvalidKnownFriendGidCooldowns(): void {
     invalidKnownFriendGidCooldownUntil.clear();
 }
 
+/**
+ * 该好友当前是否值得发起巡查：被标记为无效的 gid 在冷却期内不再重复尝试。
+ * 注：上游重构已移除 missingSummaries 摘要重试机制，此处只保留冷却期判断。
+ */
+export function canScanFriend(friendGid: any): boolean {
+    const gid: number = toNum(friendGid);
+    if (!gid) return false;
+    return (invalidKnownFriendGidCooldownUntil.get(gid) ?? 0) <= Date.now();
+}
+
 function getKnownFriendGidSyncIntervalMs(): number {
     const sec: number = Number(getKnownFriendGidSyncCooldownSec ? getKnownFriendGidSyncCooldownSec() : 0);
     if (!Number.isFinite(sec) || sec <= 0) return DEFAULT_QQ_VISITOR_GID_SYNC_INTERVAL_MS;

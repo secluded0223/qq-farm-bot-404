@@ -1332,6 +1332,14 @@ function cleanup(reason = '网络清理'): void {
 
 function getWs(): WebSocket | null { return ws; }
 
+function getSessionTelemetry() {
+    return { load: getGatewayLoad(), heartbeatReplies: currentConnection?.heartbeat?.replies || 0 };
+}
+
+function getSessionSnapshot() {
+    return { userState: { ...userState }, shares: shareInfoCache.snapshot(), serverTime: getServerTimeSec(), ...getSessionTelemetry() };
+}
+
 function invalidateGameScene(reason = '游戏场景状态未知，需要重新登录'): void {
     const context = currentConnection;
     if (!context) return;
@@ -1341,6 +1349,7 @@ function invalidateGameScene(reason = '游戏场景状态未知，需要重新�
 
 module.exports = {
     connect, cleanup, getWs,
+    getSessionSnapshot, getSessionTelemetry,
     buildLoginBody, buildHeartbeatBody,
     sendMsgAsync, sendMsgNoReply,
     getGatewayLoad, isGatewayIdleForBackground, waitForGatewayIdle,

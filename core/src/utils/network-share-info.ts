@@ -43,4 +43,9 @@ export class ShareInfoCache {
     clear(): void {
         this.entries.clear();
     }
+
+    /** 供会话快照使用：返回当前缓存条目的浅拷贝。 */
+    snapshot(): Array<[string, DailyShareInfo]> {
+        return [...this.entries.entries()].map(([k, v]) => [k, { ...v }] as [string, DailyShareInfo]);
+    }
 }

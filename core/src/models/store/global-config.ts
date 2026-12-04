@@ -1,7 +1,8 @@
-import type { GlobalConfig, LoginSettings, OfflineReminder, SystemConfig, UIConfig } from '../../types/config';
+import type { GlobalConfig, LoginSettings, OfflineReminder, OfflineReminderChannel, SystemConfig, UIConfig } from '../../types/config';
 export {};
 
 const { DEFAULT_CLIENT_VERSION, DEFAULT_WX_CLIENT_VERSION, DEFAULT_TIME_ZONE, normalizeTimeZone, normalizeAutoCodeRefresh, resolveClientVersionUpdatedAt } = require('../../config/config');
+const { normalizeNotificationTypes } = require('../../config/notification-types');
 const { normalizeWxKickoutRelogin } = require('../../services/wx-login/reconnect-config');
 
 const sharedState = require('./shared-state');
@@ -15,6 +16,29 @@ const {
     cloneAccountConfig,
     DEFAULT_ACCOUNT_CONFIG,
 } = sharedState;
+
+/**
+ * 归一化离线提醒的多渠道配置：只保留受支持的渠道，字段缺失时补空串。
+ * 未配置时返回空数组，此时仍沿用旧的单 channel/endpoint/token 字段，行为不变。
+ */
+function normalizeOfflineReminderChannels(input: unknown): OfflineReminderChannel[] {
+    const list: any[] = Array.isArray(input) ? input : [];
+    const channels: OfflineReminderChannel[] = [];
+    for (const item of list) {
+        if (!item || typeof item !== 'object') continue;
+        const src: Record<string, any> = item as Record<string, any>;
+        const channel = String(src.channel || '').trim().toLowerCase();
+        if (!PUSHOO_CHANNELS.has(channel)) continue;
+        channels.push({
+            channel,
+            enabled: src.enabled !== false,
+            endpoint: (src.endpoint !== undefined && src.endpoint !== null) ? String(src.endpoint).trim() : '',
+            token: (src.token !== undefined && src.token !== null) ? String(src.token).trim() : '',
+            secret: (src.secret !== undefined && src.secret !== null) ? String(src.secret).trim() : '',
+        });
+    }
+    return channels;
+}
 
 function normalizeOfflineReminder(input: unknown): OfflineReminder {
     const src: Record<string, any> = (input && typeof input === 'object') ? input as Record<string, any> : {};
@@ -54,6 +78,8 @@ function normalizeOfflineReminder(input: unknown): OfflineReminder {
         ? rawMode
         : DEFAULT_OFFLINE_REMINDER.reloginUrlMode;
     return {
+        notificationTypes: normalizeNotificationTypes(src.notificationTypes),
+        channels: normalizeOfflineReminderChannels(src.channels),
         channel,
         reloginUrlMode,
         endpoint,
