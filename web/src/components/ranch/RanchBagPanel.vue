@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import type { RanchRequest, RanchState } from '@/utils/ranch'
+import type { RanchDirectRequest, RanchRequest, RanchState } from '@/utils/ranch'
 import { computed, ref, watch } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
-import { formatQuantity, formatSeconds, PEN_TYPE, sortFacilities } from '@/utils/ranch'
+import { formatQuantity, PEN_TYPE, sortFacilities } from '@/utils/ranch'
 
 const props = defineProps<{ state: RanchState | null }>()
 
-const emit = defineEmits<{ request: [payload: RanchRequest] }>()
+const emit = defineEmits<{ request: [payload: RanchRequest], direct: [payload: RanchDirectRequest] }>()
 
 /** 幼崽按适用设施分成窝、棚两类，窝在前，避免混在一个「幼崽」里分不清能放哪。 */
 type BagFilter = 'all' | 'coop' | 'shed' | 'can' | 'product'
@@ -77,14 +77,11 @@ function countOf(item: any) {
 
 function requestUseCan(item: any) {
   const count = countOf(item)
-  const seconds = Number(item.can?.speed_up_secs)
-  emit('request', {
+  // 罐头入桶是直投动作，点即执行，不再走第二层报价确认。
+  emit('direct', {
     action: 'useCan',
     input: { uid: item.uid, count },
     title: `添加罐头：${item.name} ×${count}`,
-    note: Number.isFinite(seconds)
-      ? `每个罐头为${item.can?.feed_type === '有机罐头' ? '有机' : '普通'}罐头桶增加 ${formatSeconds(seconds)}，投喂动物时按秒消耗。`
-      : undefined,
   })
 }
 
@@ -210,6 +207,39 @@ function requestPlace(item: any) {
 function unitPrice(item: any) {
   return item.sellPrices.map((price: any) => `${price.name} ×${formatQuantity(price.count)}`).join(' + ')
 }
+
+/** 卡片只留一个「操作」按钮，具体数量/栏舍/动作放弹窗里选，卡片更矮更整齐。 */
+const activeItem = ref<any>(null)
+function openItem(item: any) {
+  if (!actionsFor(item).length)
+    return
+  if (counts.value[item.uid] === undefined)
+    counts.value[item.uid] = 1
+  if (item.animalId && !ranchTargets.value[item.uid]) {
+    const first = targetOptions(item)[0]
+    if (first)
+      ranchTargets.value[item.uid] = first.value
+  }
+  activeItem.value = item
+}
+function closeItemDialog() {
+  activeItem.value = null
+}
+function onDialogAction(key: BagActionKey) {
+  const item = activeItem.value
+  if (!item)
+    return
+  onAction(item, key)
+  closeItemDialog()
+}
+/** 一键填入最大可用数量，省去手动输入。 */
+function fillMaxCount() {
+  const item = activeItem.value
+  if (!item)
+    return
+  const max = Number(item.count)
+  counts.value[item.uid] = Number.isFinite(max) && max > 0 ? max : 1
+}
 </script>
 
 <template>
@@ -267,35 +297,35 @@ function unitPrice(item: any) {
         <div
           v-for="item in visible"
           :key="item.uid"
-          class="group relative min-w-0 flex flex-col items-center border border-gray-200 rounded-xl bg-white p-3 text-center transition dark:border-gray-700 hover:border-blue-300 dark:bg-gray-800 hover:shadow-md dark:hover:border-blue-700"
+          class="group relative min-w-0 flex flex-col items-center rounded-lg border border-gray-200 bg-white p-3 text-center transition-colors dark:border-gray-700 dark:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600"
           :class="{
-            'ring-2 ring-amber-500 dark:ring-amber-400': batchLockMode && selectedUids.includes(item.uid),
+            'ring-1 ring-amber-500 dark:ring-amber-400': batchLockMode && selectedUids.includes(item.uid),
             'opacity-50': batchLockMode && !item.lockable,
           }"
         >
           <button
             v-if="item.lockable && !batchLockMode"
             type="button"
-            class="absolute right-2 top-2 h-7 w-7 inline-flex items-center justify-center rounded-md text-gray-400 transition hover:bg-gray-100 dark:hover:bg-gray-700"
-            :class="item.locked ? 'text-amber-600 dark:text-amber-300' : ''"
+            class="absolute right-1.5 top-1.5 h-6 w-6 inline-flex items-center justify-center rounded-md text-gray-300 transition hover:bg-gray-100 hover:text-gray-500 dark:hover:bg-gray-700"
+            :class="item.locked ? 'text-amber-500 dark:text-amber-300' : ''"
             :aria-label="`${item.locked ? '解锁' : '上锁'}${item.name}`"
             :title="item.locked ? '已锁定，点击解锁' : '锁定此批物品'"
             @click="requestLock(item)"
           >
-            <span :class="item.locked ? 'i-carbon-locked' : 'i-carbon-unlocked'" />
+            <span class="text-[13px]" :class="item.locked ? 'i-carbon-locked' : 'i-carbon-unlocked'" />
           </button>
 
-          <div class="mb-2 mt-2 h-[72px] w-[72px] flex items-center justify-center rounded-xl bg-gray-50 dark:bg-gray-700/50">
-            <img v-if="item.image" :src="item.image" :alt="item.name" class="max-h-full max-w-full object-contain" loading="lazy">
-            <div v-else class="i-carbon-package text-3xl text-gray-400" />
+          <div class="mb-2 mt-1 flex h-16 w-16 items-center justify-center rounded-lg bg-gray-50 ring-1 ring-gray-100 dark:bg-gray-700/40 dark:ring-gray-700">
+            <img v-if="item.image" :src="item.image" :alt="item.name" class="h-full w-full object-contain p-1.5" loading="lazy">
+            <div v-else class="i-carbon-package text-2xl text-gray-300" />
           </div>
-          <div class="mb-1 w-full truncate text-sm font-semibold" :title="item.name">
+          <div class="w-full truncate text-[13px] font-medium leading-snug text-gray-800 dark:text-gray-100" :title="item.name">
             {{ item.name }}
           </div>
-          <div class="mb-2 text-base text-gray-700 font-semibold tabular-nums dark:text-gray-200">
+          <div class="mt-0.5 text-[13px] font-semibold tabular-nums text-gray-600 dark:text-gray-300">
             ×{{ formatQuantity(item.count) }}
           </div>
-          <div class="mb-2 flex min-h-5 flex-wrap items-center justify-center gap-1 text-[10px]">
+          <div class="mt-1.5 flex min-h-[18px] flex-wrap items-center justify-center gap-1 text-[10px] leading-none">
             <span
               v-if="item.husbandryType"
               class="rounded px-1.5 py-0.5"
@@ -306,55 +336,90 @@ function unitPrice(item: any) {
             <span v-if="item.giantCub" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">巨大幼崽</span>
             <span v-if="item.locked" class="rounded bg-gray-100 px-1.5 py-0.5 text-gray-500 dark:bg-gray-900/40">已锁定</span>
           </div>
-          <div v-if="item.sellPrices.length" class="mb-2 max-w-full truncate text-[11px] text-gray-400" :title="`单价 ${unitPrice(item)}`">
-            单价 {{ unitPrice(item) }}
+          <div class="mt-1 min-h-[16px] w-full truncate text-[11px] text-gray-400" :title="item.sellPrices.length ? `单价 ${unitPrice(item)}` : ''">
+            <template v-if="item.sellPrices.length">单价 {{ unitPrice(item) }}</template>
           </div>
 
-          <div class="mt-auto w-full space-y-2 pt-1">
-            <label v-if="batchLockMode && item.lockable" class="min-h-10 flex items-center justify-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+          <div class="mt-auto w-full pt-2.5">
+            <label v-if="batchLockMode && item.lockable" class="flex h-9 items-center justify-center gap-2 rounded-md bg-amber-50 text-xs text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
               <input v-model="selectedUids" type="checkbox" :value="item.uid" :aria-label="`选择${item.name}`" class="h-4 w-4 accent-amber-500">
               选择此项
             </label>
-            <template v-else-if="!batchLockMode && actionsFor(item).length">
-              <BaseSelect
-                v-if="item.animalId"
-                v-model="ranchTargets[item.uid]"
-                :options="targetOptions(item)"
-                :placeholder="item.husbandryType ? `选择${item.husbandryType}` : '选择栏舍'"
-                class="w-full min-w-0 text-xs"
-                :aria-label="`${item.name}放养栏舍`"
-              />
-              <div class="flex items-center gap-1">
-                <span class="shrink-0 text-xs text-gray-500 dark:text-gray-300">{{ item.animalId ? '只数' : '个数' }}</span>
-                <BaseInput
-                  v-model="counts[item.uid]"
-                  type="number"
-                  class="ranch-bag-count min-w-0 w-12 shrink-0"
-                  :min="1"
-                  :max="Number(item.count) || 1"
-                  :aria-label="`${item.name}${item.animalId ? '只数' : '个数'}`"
-                />
-                <button
-                  v-for="row in actionsFor(item).filter(action => action.key === 'sell')"
-                  :key="row.key"
-                  type="button"
-                  class="h-10 min-w-0 flex-1 border border-gray-200 rounded-lg bg-white/70 px-1 text-xs text-gray-600 font-medium transition dark:border-gray-600 dark:bg-gray-700/50 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700"
-                  @click="onAction(item, row.key)"
-                >{{ row.label }}</button>
-              </div>
-              <button
-                v-for="row in actionsFor(item).filter(action => action.key !== 'sell')"
-                :key="row.key"
-                type="button"
-                class="h-10 w-full rounded-lg px-2 text-xs text-white font-medium shadow-sm transition disabled:cursor-not-allowed disabled:opacity-50 hover:brightness-105"
-                style="background: var(--theme-primary)"
-                :disabled="!!item.animalId && row.key === 'place' && !targetOptions(item).length"
-                @click="onAction(item, row.key)"
-              >{{ row.label }}</button>
-            </template>
+            <button
+              v-else-if="!batchLockMode && actionsFor(item).length"
+              type="button"
+              class="h-9 w-full rounded-lg text-xs text-white font-medium transition hover:brightness-105"
+              style="background: var(--theme-primary)"
+              @click="openItem(item)"
+            >操作</button>
           </div>
         </div>
       </div>
     </template>
+
+    <Teleport to="body">
+      <div v-if="activeItem" class="fixed inset-0 z-[9999] flex items-end justify-center bg-black/40 p-4 sm:items-center" @click.self="closeItemDialog">
+        <div class="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl dark:bg-gray-800">
+          <div class="mb-3 flex items-center gap-3">
+            <div class="h-14 w-14 flex shrink-0 items-center justify-center rounded-lg bg-gray-50 ring-1 ring-gray-100 dark:bg-gray-700/40 dark:ring-gray-700">
+              <img v-if="activeItem.image" :src="activeItem.image" :alt="activeItem.name" class="h-full w-full object-contain p-1">
+              <div v-else class="i-carbon-package text-2xl text-gray-300" />
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-sm font-medium text-gray-800 dark:text-gray-100">{{ activeItem.name }}</div>
+              <div class="mt-0.5 truncate text-xs text-gray-500 tabular-nums dark:text-gray-400">
+                拥有 ×{{ formatQuantity(activeItem.count) }}<span v-if="activeItem.sellPrices.length"> · 单价 {{ unitPrice(activeItem) }}</span>
+              </div>
+            </div>
+            <button type="button" class="h-7 w-7 inline-flex items-center justify-center rounded-md text-gray-400 transition hover:bg-gray-100 dark:hover:bg-gray-700" aria-label="关闭" @click="closeItemDialog">
+              <div class="i-carbon-close" />
+            </button>
+          </div>
+
+          <div class="space-y-3">
+            <BaseSelect
+              v-if="activeItem.animalId"
+              v-model="ranchTargets[activeItem.uid]"
+              :options="targetOptions(activeItem)"
+              :placeholder="activeItem.husbandryType ? `选择${activeItem.husbandryType}` : '选择栏舍'"
+              label="放养栏舍"
+              class="w-full min-w-0"
+              :aria-label="`${activeItem.name}放养栏舍`"
+            />
+            <div class="flex flex-col gap-1.5">
+              <span class="text-sm text-gray-700 font-medium dark:text-gray-300">{{ activeItem.animalId ? '只数' : '数量' }}</span>
+              <div class="flex items-center gap-2">
+                <BaseInput
+                  v-model="counts[activeItem.uid]"
+                  type="number"
+                  class="min-w-0 flex-1"
+                  :min="1"
+                  :max="Number(activeItem.count) || 1"
+                  :aria-label="`${activeItem.name}数量`"
+                />
+                <button
+                  type="button"
+                  class="h-10 shrink-0 rounded-lg border border-gray-200 px-3 text-sm text-gray-600 font-medium transition hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+                  @click="fillMaxCount"
+                >最大</button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button
+                v-for="row in actionsFor(activeItem)"
+                :key="row.key"
+                type="button"
+                class="h-10 min-w-[6rem] flex-1 rounded-lg text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
+                :class="row.primary ? 'text-white shadow-sm hover:brightness-105' : 'border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-700/40 dark:text-gray-300 dark:hover:bg-gray-700'"
+                :style="row.primary ? { background: 'var(--theme-primary)' } : {}"
+                :disabled="!!activeItem.animalId && row.key === 'place' && !targetOptions(activeItem).length"
+                @click="onDialogAction(row.key)"
+              >{{ row.label }}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>

@@ -13,10 +13,10 @@ const { setTimeout: wait } = require('node:timers/promises');
 
 const { ACTIONS } = require('./contract');
 // 这四个动作不改动资源交易，界面可以直接执行、不必先报价再确认（上游 #165）。
-const DIRECT_ACTIONS = new Set(['feed', 'produce', 'harvest', 'clean']);
+const DIRECT_ACTIONS = new Set(['feed', 'produce', 'harvest', 'clean', 'useCan']);
 const FRIEND_INTERACTIONS = new Set(['stroke', 'putMosquito', 'cleanFriend', 'produceFriend']);
 const LABELS: Record<string, string> = {
-    buy: '购买牧场商品', place: '放养幼崽', addGrass: '补充牧草', useCan: '添加罐头', feed: '喂养动物',
+    buy: '购买牧场商品', place: '放养幼崽', addGrass: '补充牧草', fillGrass: '补充牧草', useCan: '添加罐头', feed: '喂养动物',
     produce: '牧场生产', harvest: '牧场收获', sell: '出售牧场产物', clean: '清理牧场', activateShed: '解锁牧场棚',
     upgrade: '升级牧场设施',
     speedUpUpgrade: '沙漏加速升级',
@@ -404,8 +404,10 @@ function unknown(action: string, reason: string): never {
  * 只要有一个栏舍对不上就返回 undefined，让调用方退回完整 loadRaw，避免拿到半份脏快照。
  */
 function cellsFromReceipt(cells: any, reply: any): any {
-    const ranches = new Map<string, any>(reply.ranches.map((ranch: any) => [quantity(ranch.ranch_inst_id), ranch]));
-    if (!ranches.size || reply.op_results.some((row: any) => !ranches.has(quantity(row.facility_inst_id)))) return undefined;
+    const ranchList = Array.isArray(reply?.ranches) ? reply.ranches : [];
+    const rows = Array.isArray(reply?.op_results) ? reply.op_results : [];
+    const ranches = new Map<string, any>(ranchList.map((ranch: any) => [quantity(ranch.ranch_inst_id), ranch]));
+    if (!ranches.size || rows.some((row: any) => !ranches.has(quantity(row.facility_inst_id)))) return undefined;
     let matched = 0;
     const facilities = cells.facilities.map((facility: any) => {
         const ranch = ranches.get(quantity(facility.instance_id));
@@ -430,6 +432,80 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
         return { status: 'confirmed', refreshRequired: true, costs: [], rewards: [] };
     });
     if (action === 'steal') return require('./friends').steal(input);
+
+    /**
+     * 一键补充牧草（直投，不走报价）：
+     * 先看背包牧草够不够，不够就按差额去饲料商店(shopId 6)用金券买草，买完再补进牧草机。
+     * 买草、补草分别复用现成的 planAction + rpc，并各自核对回包；全程不碰未文档化的 use_gold。
+     */
+    if (action === 'fillGrass') {
+        return inScene(async (cells: any) => reservations.forCurrentAccount().withLock(async () => {
+            const facilityId = positiveId(input.facilityId, '牧草机');
+            const findMachine = (snap: any) => snap.cells.facilities.find((f: any) => quantity(f.instance_id) === facilityId && f.module_type === 8);
+            const bagAvailable = (snap: any, id: number) => {
+                const funds = balance(snap.bag, id);
+                return BigInt(funds.total) - BigInt(funds.locked) - BigInt(reservations.forCurrentAccount().reserved(`item:${id}`));
+            };
+
+            let raw = await loadRaw(cells);
+            let machine = findMachine(raw);
+            if (!machine?.feed_machine) throw error('RANCH_STATE_CHANGED', '牧草机不存在或已变化，请刷新');
+            if (machine.state !== 1) throw error('RANCH_STATE_CHANGED', '牧草机尚未开放');
+            let room = Number(machine.capacity) - Number(machine.feed_machine.feed_count);
+            if (room <= 0) return { status: 'skipped', snapshot: snapshot(raw), costs: [], rewards: [], notice: '牧草机已满，无需补充' };
+
+            let bought = 0;
+            let goldSpent = 0;
+            let stock = Number(bagAvailable(raw, 7001));
+            if (stock < room) {
+                const shop = await catalog(raw, 6);
+                const good = shop.goods.find((g: any) => g.available && Number(g.reward?.id) === 7001 && String(g.reward?.count) === '1' && Number(g.price?.id) === 1007 && BigInt(g.price?.count || 0) > 0n);
+                let guard = 0;
+                while (good && stock < room && guard++ < 30) {
+                    const perPrice = Number(good.price.count);
+                    const byMoney = perPrice > 0 ? Number(bagAvailable(raw, 1007) / BigInt(perPrice)) : 0;
+                    const remainingLimit = good.remaining === null || good.remaining === undefined ? (room - stock) : Number(good.remaining);
+                    const count = Math.min(room - stock, Number(good.maxCount ?? (room - stock)), remainingLimit, byMoney);
+                    if (!Number.isFinite(count) || count <= 0) break;
+                    const buyPlan = await planAction('buy', { shopId: 6, goodsId: good.id, count }, raw);
+                    const buyReply = await rpc(buyPlan.route, buyPlan.payload, true);
+                    if (!buyReply || quantity(buyReply.goods?.id) !== String(good.id)) unknown('fillGrass', '买草回包不匹配');
+                    bought += count;
+                    goldSpent += count * perPrice;
+                    if (good.remaining !== null && good.remaining !== undefined) good.remaining -= count;
+                    raw = await loadRaw();
+                    machine = findMachine(raw);
+                    if (!machine?.feed_machine) throw error('RANCH_STATE_CHANGED', '牧草机状态已变化，请刷新');
+                    room = Number(machine.capacity) - Number(machine.feed_machine.feed_count);
+                    stock = Number(bagAvailable(raw, 7001));
+                }
+            }
+
+            machine = findMachine(raw);
+            const beforeCount = Number(machine.feed_machine.feed_count);
+            room = Number(machine.capacity) - beforeCount;
+            const addCount = Math.min(Math.max(room, 0), Number(bagAvailable(raw, 7001)));
+            let after = raw;
+            if (addCount > 0) {
+                const addPlan = await planAction('addGrass', { facilityId, count: addCount }, raw);
+                const addReply = await rpc(addPlan.route, addPlan.payload, true);
+                const filled = Number(quantity(addReply?.detail?.feed_count));
+                if (filled !== beforeCount + addCount) unknown('fillGrass', '补草后机内数量不匹配');
+                after = await loadRaw();
+            }
+
+            const afterMachine = findMachine(after);
+            const finalCount = afterMachine ? Number(afterMachine.feed_machine.feed_count) : beforeCount + addCount;
+            const cap = afterMachine ? Number(afterMachine.capacity) : Number(machine.capacity);
+            if (addCount === 0 && bought === 0) return { status: 'skipped', snapshot: snapshot(after), costs: [], rewards: [], notice: `背包牧草与金券都不足，未能补充（机内 ${finalCount}/${cap}）` };
+            const parts: string[] = [];
+            if (addCount > 0) parts.push(`补充牧草 ×${addCount}`);
+            if (bought > 0) parts.push(`金券购入 ${bought}（花金券 ${goldSpent}）`);
+            const notice = `${parts.join('，')}；机内 ${finalCount}/${cap}`;
+            const costs = goldSpent > 0 ? [itemDto({ id: 1007, count: goldSpent })] : [];
+            return { status: 'confirmed', snapshot: snapshot(after), costs, rewards: [], notice };
+        }));
+    }
 
     /**
      * 执行体从 inScene 回调里抽出来：喂养后要沿用同一个场景再发一次生产，
@@ -576,7 +652,8 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
             }
             // 动物类动作的回包已含变动栏舍的完整详情，沿用同场景快照只补读背包；
             // 拼不上就退回完整读取，宁可慢一点也不要拿半份脏快照。
-            let receiptCells = direct ? cellsFromReceipt(before.cells, reply) : undefined;
+            // useCan 是纯背包动作，回包不含 ranch 栏舍，直接完整读取，避免 cellsFromReceipt 处理空回包。
+            let receiptCells = direct && action !== 'useCan' ? cellsFromReceipt(before.cells, reply) : undefined;
             if (direct && action === 'produce') {
                 const produced = animalsInResults(reply.ranches, reply.op_results);
                 const deadline = Math.max(0, ...produced.map((animal: any) => Number(animal.delivering_until_ms)));

@@ -1,30 +1,18 @@
 <script setup lang="ts">
-import type { RanchFacility, RanchRequest, RanchState } from '@/utils/ranch'
-import { computed, ref } from 'vue'
+import type { RanchDirectRequest, RanchFacility, RanchRequest, RanchState } from '@/utils/ranch'
+import { computed } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import BaseInput from '@/components/ui/BaseInput.vue'
 import { formatQuantity, formatSeconds, grassRoom, itemListLine } from '@/utils/ranch'
 
 const props = defineProps<{ state: RanchState | null }>()
 
-const emit = defineEmits<{ request: [payload: RanchRequest] }>()
-
-const grassInputs = ref<Record<string, string>>({})
+const emit = defineEmits<{ request: [payload: RanchRequest], direct: [payload: RanchDirectRequest] }>()
 
 /** 沙漏（1006）剩余秒数；未下发时为 null，此时不显示加速入口。 */
 const hourglass = computed(() => props.state?.hourglassSeconds ?? null)
 
 function facilities() {
   return [...(props.state?.facilities || [])].sort((left, right) => Number(left.isGrassMachine) - Number(right.isGrassMachine))
-}
-
-function grassDefault(facility: RanchFacility) {
-  const room = grassRoom(facility)
-  return room > 0n ? String(room) : '0'
-}
-
-function grassCount(facility: RanchFacility) {
-  return grassInputs.value[facility.id] ?? grassDefault(facility)
 }
 
 /** 模板里不写 BigInt 字面量，判空与上限都从这里出。 */
@@ -36,13 +24,29 @@ function canAddGrass(facility: RanchFacility) {
   return grassRoom(facility) > 0n
 }
 
+/**
+ * 机内剩余时长：
+ * 官方 `remaining_secs` 有值（>0）时直接用它；为 0/空时（服务端常见「有草但没动物在吃」或未下发），
+ * 回退为「机内牧草 ÷ 消耗速率」估算。服务端未给消耗速率的单位释义，这里按「每小时」估算，仅作参考。
+ */
+const FEED_RATE_UNIT_SECONDS = 3600
+function feedRemaining(facility: RanchFacility): { text: string, estimated: boolean } {
+  const official = Number(facility.feed?.remainingSec ?? '')
+  if (Number.isFinite(official) && official > 0)
+    return { text: formatSeconds(official), estimated: false }
+  const count = Number(facility.feed?.count ?? 0)
+  const rate = Number(facility.feed?.consumeRate ?? 0)
+  if (count > 0 && rate > 0)
+    return { text: `约 ${formatSeconds(count / rate * FEED_RATE_UNIT_SECONDS)}`, estimated: true }
+  return { text: '—', estimated: false }
+}
+
 function requestGrass(facility: RanchFacility) {
-  const count = Number(grassCount(facility))
-  emit('request', {
-    action: 'addGrass',
-    input: { facilityId: facility.id, count: Number.isFinite(count) && count > 0 ? count : 0 },
+  // 一键补满：后端先看背包牧草是否够，不够会用金券买草补齐，再补进牧草机。
+  emit('direct', {
+    action: 'fillGrass',
+    input: { facilityId: facility.id },
     title: `补充牧草：${facility.name}`,
-    note: '消耗背包里的牧草，容量不足或数量超限时服务端会直接拒绝。',
   })
 }
 
@@ -156,48 +160,36 @@ function pendingText(facility: RanchFacility) {
       </p>
 
       <!-- 牧草机 -->
-      <div v-if="facility.isGrassMachine && facility.active" class="mt-3 space-y-3">
-        <div class="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
-          <div class="rounded-lg bg-gray-50 px-2 py-2 dark:bg-gray-900/40">
-            <p class="text-gray-500">
-              机内牧草
-            </p>
-            <p class="mt-1 font-medium">
-              {{ formatQuantity(facility.feed?.count) }} / {{ formatQuantity(facility.capacity) }}
-            </p>
+      <div v-if="facility.isGrassMachine && facility.active" class="mt-3">
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="grid min-w-0 flex-1 grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+            <div class="rounded-lg bg-gray-50 px-2 py-2 dark:bg-gray-900/40">
+              <p class="text-gray-500">
+                机内牧草
+              </p>
+              <p class="mt-1 font-medium">
+                {{ formatQuantity(facility.feed?.count) }} / {{ formatQuantity(facility.capacity) }}
+              </p>
+            </div>
+            <div class="rounded-lg bg-gray-50 px-2 py-2 dark:bg-gray-900/40">
+              <p class="text-gray-500">
+                可继续装入
+              </p>
+              <p class="mt-1 font-medium">
+                {{ formatQuantity(roomText(facility)) }}
+              </p>
+            </div>
+            <div class="rounded-lg bg-gray-50 px-2 py-2 dark:bg-gray-900/40">
+              <p class="text-gray-500">
+                机内剩余时长
+              </p>
+              <p class="mt-1 font-medium">
+                {{ feedRemaining(facility).text }}
+              </p>
+            </div>
           </div>
-          <div class="rounded-lg bg-gray-50 px-2 py-2 dark:bg-gray-900/40">
-            <p class="text-gray-500">
-              可继续装入
-            </p>
-            <p class="mt-1 font-medium">
-              {{ formatQuantity(roomText(facility)) }}
-            </p>
-          </div>
-          <div class="rounded-lg bg-gray-50 px-2 py-2 dark:bg-gray-900/40">
-            <p class="text-gray-500">
-              机内剩余时长
-            </p>
-            <p class="mt-1 font-medium">
-              {{ formatSeconds(facility.feed?.remainingSec) }}
-            </p>
-          </div>
-        </div>
-        <p class="text-[11px] text-gray-500">
-          消耗速率 {{ facility.feed?.consumeRate ?? '—' }}、投喂状态码 {{ facility.feed?.status ?? '—' }}：服务端未提供单位与取值释义，此处原样展示。
-        </p>
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="shrink-0 text-sm text-gray-600 dark:text-gray-300">补充数量</span>
-          <BaseInput
-            v-model="grassInputs[facility.id]"
-            type="number"
-            class="w-32"
-            :min="0"
-            :max="roomText(facility)"
-            :placeholder="grassDefault(facility)"
-          />
-          <BaseButton variant="primary" size="sm" :disabled="!canAddGrass(facility)" @click="requestGrass(facility)">
-            补充牧草
+          <BaseButton variant="primary" size="sm" class="shrink-0" :disabled="!canAddGrass(facility)" @click="requestGrass(facility)">
+            补充
           </BaseButton>
         </div>
       </div>
