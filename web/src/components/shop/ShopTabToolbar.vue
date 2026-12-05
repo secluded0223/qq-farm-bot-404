@@ -27,6 +27,7 @@ const emit = defineEmits<{
 const defaultTabs: readonly ToolbarTab[] = [
   { value: 'seed', label: '种子商店' },
   { value: 'decoration', label: '道具商店' },
+  { value: 'rare', label: '稀有商店' },
   { value: 'mystery', label: '神秘商人' },
 ]
 

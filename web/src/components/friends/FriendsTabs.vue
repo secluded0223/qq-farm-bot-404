@@ -1,5 +1,5 @@
 <script setup lang="ts">
-export type FriendTabKey = 'friends' | 'blacklist' | 'visitors' | 'removed'
+export type FriendTabKey = 'friends' | 'closefriends' | 'blacklist' | 'visitors' | 'removed'
 
 export interface FriendTabItem {
   key: FriendTabKey
