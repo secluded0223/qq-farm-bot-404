@@ -66,6 +66,16 @@ export const useStatusStore = defineStore('status', () => {
     error.value = ''
   }
 
+  /**
+   * 会话边界（登录/登出/换号）用：断开实时连接并清掉所有与账号相关的数据。
+   * 只清数据不断开会留着上一个用户的 socket 订阅，等于继续接收别人的推送。
+   */
+  function reset() {
+    disconnectRealtime()
+    clearAccountScopedData()
+    realtimeConnected.value = false
+  }
+
   function normalizeLogEntry(input: any) {
     const entry = (input && typeof input === 'object') ? { ...input } : {}
     const ts = Number(entry.ts) || Date.parse(String(entry.time || '').replace(' ', 'T')) || Date.now()
@@ -379,6 +389,7 @@ export const useStatusStore = defineStore('status', () => {
     realtimeConnected,
     realtimeLogsEnabled,
     clearAccountScopedData,
+    reset,
     fetchStatus,
     fetchLogs,
     fetchAccountLogs,

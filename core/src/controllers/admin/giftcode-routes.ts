@@ -17,7 +17,8 @@ export {};
  *     本地拦掉只会让用户以为功能坏了。
  */
 
-const { createAuthRequired, getAccId, handleApiError } = require('./middleware');
+const { createAuthRequired, getAccId, getAccountList, handleApiError } = require('./middleware');
+const { requireOwnedAccountId } = require('../../services/account-ownership');
 
 const MAX_ACCOUNTS_PER_REQUEST = 20;
 const ACCOUNT_GAP_MS = 400;
@@ -47,8 +48,12 @@ function mountGiftCodeRoutes(app: Application, ctx: AdminContext): void {
             const code = String(req.body?.code ?? '').trim();
             if (!code) return res.status(400).json({ ok: false, error: '请输入口令码' });
 
-            const accountIds = normalizeAccountIds(req.body?.accountIds, getAccId(ctx, req));
-            if (accountIds.length === 0) return res.status(400).json({ ok: false, error: '请选择要兑换的账号' });
+            const requestedIds = normalizeAccountIds(req.body?.accountIds, getAccId(ctx, req));
+            if (requestedIds.length === 0) return res.status(400).json({ ok: false, error: '请选择要兑换的账号' });
+            // 批量接口最容易被越权利用：任一账号不归属当前租户就整单拒绝，不静默少兑。
+            const identity = (req as any).identity;
+            const accounts = getAccountList(ctx);
+            const accountIds = requestedIds.map(id => requireOwnedAccountId(identity, id, accounts));
             if (accountIds.length > MAX_ACCOUNTS_PER_REQUEST) {
                 return res.status(400).json({ ok: false, error: `一次最多兑换 ${MAX_ACCOUNTS_PER_REQUEST} 个账号` });
             }

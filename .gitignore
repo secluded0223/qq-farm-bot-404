@@ -24,6 +24,9 @@ web/stats.html
 *.pid
 *.pid.lock
 
+# Runtime state: 凭据加密主密钥、管理员会话、写入锁，都是本机生成的本机数据
+runtime/
+
 # Misc
 core/share.txt
 Update.log

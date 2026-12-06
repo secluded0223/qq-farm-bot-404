@@ -1,10 +1,7 @@
 export {};
 const crypto = require('node:crypto');
-const fs = require('node:fs');
-const { getDataFile, ensureDataDir } = require('../config/runtime-paths');
+const sqlite = require('../services/sqlite-db');
 const security = require('./auth-security');
-
-const ADMIN_FILE: string = getDataFile('admin.json');
 
 interface AdminRecord {
     username: string;
@@ -26,19 +23,19 @@ function normalizeAdmin(raw: any): AdminRecord | null {
 }
 
 function saveAdmin(): void {
-    ensureDataDir();
     if (!admin) return;
-    fs.writeFileSync(ADMIN_FILE, JSON.stringify({ admin }, null, 2), 'utf8');
+    sqlite.run(
+        `INSERT INTO admins (id, username_lc, data) VALUES ('admin', ?, ?)
+         ON CONFLICT(id) DO UPDATE SET username_lc = excluded.username_lc, data = excluded.data`,
+        [admin.username.toLowerCase(), JSON.stringify(admin)],
+    );
 }
 
 function loadAdmin(): AdminRecord {
-    ensureDataDir();
     if (admin) return admin;
     try {
-        if (fs.existsSync(ADMIN_FILE)) {
-            const data = JSON.parse(fs.readFileSync(ADMIN_FILE, 'utf8'));
-            admin = normalizeAdmin(data?.admin || data);
-        }
+        const row = sqlite.get(`SELECT data FROM admins WHERE id = 'admin'`);
+        if (row) admin = normalizeAdmin(sqlite.jsonParse(row.data, null));
     } catch {
         admin = null;
     }

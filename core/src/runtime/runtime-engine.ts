@@ -10,6 +10,8 @@ const { createReloginReminderService } = require('./relogin-reminder');
 const { createRuntimeState } = require('./runtime-state');
 const { createWorkerManager } = require('./worker-manager');
 const { startWxKeepAlive, stopWxKeepAlive, notifyAccountOffline, applyWxKeepAliveConfig } = require('../services/wx-keepalive');
+const { checkTenantCanRun } = require('../services/tenant-quota');
+const { startTenantExpirySweep, stopTenantExpirySweep } = require('../services/tenant-expiry');
 
 const OPERATION_KEYS = ['harvest', 'farming', 'fertilize', 'plant', 'steal', 'helpFarming', 'taskClaim', 'sell', 'upgrade'];
 
@@ -170,6 +172,9 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
         startWxKeepAlive({
             restartWorker: (account: any) => restartWorker(account),
             isAccountRunning: (accountId: string) => !!workers[String(accountId)],
+            // 保活重登走的是后台路径，不经过 HTTP 鉴权：停用/到期超宽限期的账号不许再重登，
+            // 否则「到期下线」会被掉线自动重登悄悄抵消。
+            canRestart: (account: any) => checkTenantCanRun(account).ok,
             log,
             addAccountLog,
         });
@@ -195,10 +200,26 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
 
         // 保活定时器与账号启动解耦：即使此刻没有运行账号，也要能接住后续的掉线重登。
         startAccountKeepAlive();
+
+        // 到期扫描：宽限期结束后把该租户还在跑的 worker 停掉。
+        startTenantExpirySweep({
+            getAccounts: () => (dataProvider.getAccounts?.().accounts || []),
+            stopAccount: (accountId: string) => {
+                try {
+                    dataProvider.stopAccount(accountId);
+                }
+                catch {
+                    // 单个账号停失败不影响其它账号
+                }
+            },
+            log,
+            addAccountLog,
+        });
     }
 
     function stopAllAccounts(): void {
         stopWxKeepAlive();
+        stopTenantExpirySweep();
         for (const accountId of Object.keys(workers)) {
             stopWorker(accountId);
         }

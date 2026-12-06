@@ -1,6 +1,8 @@
 export {};
 export interface Account {
   id: string;
+  /** 所属租户。历史数据由 scripts/migrate-tenant.cjs 回填，缺省视为未归属。 */
+  tenantId?: string;
   name: string;
   code: string;
   platform: string;
@@ -20,6 +22,8 @@ export interface Account {
   wxCredentialRefreshedAt?: number;
   wxCredentialLastAttemptAt?: number;
   wxCredentialRefreshError?: string;
+  /** 凭据密文解密失败（换了机器或密钥丢失），需要重新扫码。 */
+  credentialDecryptError?: boolean;
   createdAt: number;
   updatedAt: number;
 }

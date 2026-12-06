@@ -1,12 +1,18 @@
 export {};
 
-const fs = require('node:fs');
-const path = require('node:path');
-const { randomUUID } = require('node:crypto');
-const { readJsonFileStrict, writeTextFileAtomic, storageError } = require('../../services/json-db');
+/**
+ * 全局配置 + 按账号拆分的配置存储（SQLite）。
+ *
+ * 全局文档存 kv(ns='global', key='document')，账号配置存 account_configs 表。
+ * 原来那套「store.json 内联 → 拆分到 account-configs/*.json」的迁移逻辑
+ * 已经由 data 目录一次性导入取代（services/sqlite-import.ts），这里不再保留，
+ * 只负责读写。
+ *
+ * 对外 API 与旧实现完全一致：load / saveGlobal / saveAccount / removeAccount。
+ */
 
-const FORMAT_VERSION = 1;
-const FORMAT_FILE = '.format.json';
+const { storageError } = require('../../services/json-db');
+const sqlite = require('../../services/sqlite-db');
 
 function assertObject(value: any, file: string): Record<string, any> {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -15,161 +21,87 @@ function assertObject(value: any, file: string): Record<string, any> {
     return value;
 }
 
-function accountFilename(id: string): string {
-    if (!id || id !== id.trim()) throw new Error('Invalid account ID');
-    // Numeric IDs stay readable. Hex encoding avoids traversal, Windows reserved
-    // names, and case-insensitive filename collisions for other legacy IDs.
-    const name = /^\d+$/.test(id) ? id : `id-${Buffer.from(id, 'utf8').toString('hex')}`;
-    return `${name}.json`;
-}
-
-function accountIdFromFilename(filename: string): string {
-    const name = filename.slice(0, -5);
-    const id = /^\d+$/.test(name) ? name
-        : /^id-(?:[0-9a-f]{2})+$/.test(name) ? Buffer.from(name.slice(3), 'hex').toString('utf8') : '';
-    if (accountFilename(id) !== filename) throw new Error('Invalid account filename');
-    return id;
-}
-
-/** Only account settings use this store; spending ledgers and resource holds do not. */
+/** storeFile 只作为错误信息里的可读标签保留。 */
 function createConfigStorage(storeFile: string) {
-    const accountDir = path.join(path.dirname(storeFile), 'account-configs');
-    const accountJson = new Map<string, string>();
-    let split = false;
-    let globalDocument: Record<string, any> = {};
     let globalJson: string | null = null;
 
-    function writeDocument(file: string, value: any): string {
-        try {
-            const json = JSON.stringify(value, null, 2);
-            writeTextFileAtomic(file, json);
-            return json;
-        } catch (error: any) {
-            throw storageError('保存', file, error);
-        }
+    function readGlobal(): Record<string, any> {
+        const row = sqlite.get(`SELECT value FROM kv WHERE ns = 'global' AND key = 'document'`);
+        if (!row) return {};
+        return assertObject(sqlite.jsonParse(row.value, {}), storeFile);
     }
 
-    function readSplit(): Record<string, any> {
-        const formatFile = path.join(accountDir, FORMAT_FILE);
-        const format = readJsonFileStrict(formatFile);
-        if (format?.version !== FORMAT_VERSION) throw storageError('读取', formatFile, new Error('Unsupported config format'));
-        const configs = Object.create(null);
-        const serialized = new Map<string, string>();
-        for (const entry of fs.readdirSync(accountDir, { withFileTypes: true })) {
-            if (entry.name === FORMAT_FILE || !entry.name.endsWith('.json')) continue;
-            const file = path.join(accountDir, entry.name);
-            let id: string;
-            try { id = accountIdFromFilename(entry.name); }
-            catch {
-                // Copies such as "1 - 副本.json" can never be an account document.
-                // Skipping them keeps one stray file from stopping every account.
-                console.warn('[系统] 跳过无法识别的账号配置文件:', file);
-                continue;
-            }
-            if (!entry.isFile()) throw storageError('读取', file, new Error('Expected a regular file'));
-            configs[id] = assertObject(readJsonFileStrict(file), file);
-            serialized.set(id, JSON.stringify(configs[id], null, 2));
+    function readAccounts(): Record<string, any> {
+        const configs: Record<string, any> = Object.create(null);
+        for (const row of sqlite.all('SELECT account_id, data FROM account_configs')) {
+            const id = String(row.account_id);
+            const parsed = sqlite.jsonParse(row.data, null);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) configs[id] = parsed;
         }
-        accountJson.clear();
-        for (const [id, json] of serialized) accountJson.set(id, json);
-        split = true;
         return configs;
     }
 
-    function saveGlobal(data: Record<string, any>): void {
-        const { accountConfigs: _accounts, accountConfigStorageVersion: _version, ...document } = data;
-        if (split) document.accountConfigStorageVersion = FORMAT_VERSION;
-        let json: string;
-        try { json = JSON.stringify(document, null, 2); }
-        catch (error: any) { throw storageError('保存', storeFile, error); }
-        if (json !== globalJson) {
-            try { writeTextFileAtomic(storeFile, json); }
-            catch (error: any) { throw storageError('保存', storeFile, error); }
-        }
-        globalDocument = document;
-        globalJson = json;
-    }
-
-    function publishSplit(configs: Record<string, any>, backup: boolean): Record<string, any> {
-        const stage = `${accountDir}.migrating-${randomUUID()}`;
+    function load(): Record<string, any> {
         try {
-            for (const [id, config] of Object.entries(configs)) assertObject(config, path.join(stage, accountFilename(id)));
-            // Failed attempts leave the original source intact. A staged directory
-            // is never loaded; only its final atomic rename publishes the format.
-            if (backup) fs.copyFileSync(storeFile, `${storeFile}.${randomUUID()}.bak`, fs.constants.COPYFILE_EXCL);
-            fs.mkdirSync(stage, { recursive: true });
-            for (const [id, config] of Object.entries(configs)) {
-                const file = path.join(stage, accountFilename(id));
-                assertObject(config, file);
-                const json = writeDocument(file, config);
-                if (JSON.stringify(readJsonFileStrict(file), null, 2) !== json) throw new Error('Migration verification failed');
-            }
-            writeDocument(path.join(stage, FORMAT_FILE), { version: FORMAT_VERSION });
-            try { fs.renameSync(stage, accountDir); }
-            catch (error: any) {
-                // Another startup may have finished migration first. Never replace
-                // that directory with an older staged copy.
-                if (!fs.existsSync(accountDir)) throw error;
-            }
-            return readSplit();
-        } catch (error: any) {
-            throw storageError('迁移', storeFile, error);
+            const document = readGlobal();
+            const { accountConfigs: _legacy, accountConfigStorageVersion: _version, ...rest } = document;
+            globalJson = JSON.stringify(rest);
+            return { ...rest, accountConfigs: readAccounts() };
         }
-    }
-
-    function load(options: { migrate?: boolean } = {}): Record<string, any> {
-        try {
-            const data = assertObject(readJsonFileStrict(storeFile, () => ({})), storeFile);
-            globalDocument = data;
-            globalJson = JSON.stringify(data, null, 2);
-            accountJson.clear();
-            split = false;
-            const version = data.accountConfigStorageVersion;
-            if (version !== undefined && version !== FORMAT_VERSION) throw new Error('Unsupported config format');
-            const legacy = data.accountConfigs === undefined ? {} : assertObject(data.accountConfigs, storeFile);
-            let configs = legacy;
-            if (fs.existsSync(accountDir)) {
-                configs = readSplit();
-                // Leftover aggregate settings (failed cleanup, or edits made by an
-                // older version) are about to be dropped; keep a copy first.
-                if (options.migrate !== false && Object.keys(legacy).length) {
-                    fs.copyFileSync(storeFile, `${storeFile}.${randomUUID()}.bak`, fs.constants.COPYFILE_EXCL);
-                }
-            }
-            else if (version !== undefined) throw new Error('Missing account-configs directory');
-            else if (options.migrate !== false && Object.keys(legacy).length) configs = publishSplit(legacy, true);
-            if (split && options.migrate !== false) saveGlobal(data);
-            return { ...data, accountConfigs: configs };
-        } catch (error: any) {
+        catch (error: any) {
             throw storageError('读取', storeFile, error);
         }
     }
 
-    function saveAccount(id: string, config: any): void {
-        let file = storeFile;
+    function saveGlobal(data: Record<string, any>): void {
+        const { accountConfigs: _accounts, accountConfigStorageVersion: _version, ...document } = data;
+        let json: string;
         try {
-            file = path.join(accountDir, accountFilename(id));
-            assertObject(config, file);
-            const json = JSON.stringify(config, null, 2);
-            if (!split) {
-                publishSplit({ [id]: config }, false);
-            }
-            if (globalDocument.accountConfigStorageVersion !== FORMAT_VERSION) saveGlobal(globalDocument);
-            if (accountJson.get(id) !== json) {
-                writeTextFileAtomic(file, json);
-                accountJson.set(id, json);
-            }
-        } catch (error: any) {
-            throw storageError('保存', file, error);
+            json = JSON.stringify(document);
+        }
+        catch (error: any) {
+            throw storageError('保存', storeFile, error);
+        }
+        // 内容没变就不写，避免每个账号的定时任务都触发一次写库。
+        if (json === globalJson) return;
+        try {
+            sqlite.run(
+                `INSERT INTO kv (ns, key, value) VALUES ('global', 'document', ?)
+                 ON CONFLICT(ns, key) DO UPDATE SET value = excluded.value`,
+                [json],
+            );
+        }
+        catch (error: any) {
+            throw storageError('保存', storeFile, error);
+        }
+        globalJson = json;
+    }
+
+    function saveAccount(id: string, config: any): void {
+        const key = String(id || '');
+        if (!key || key !== key.trim()) throw new Error('Invalid account ID');
+        try {
+            assertObject(config, key);
+            sqlite.run(
+                `INSERT INTO account_configs (account_id, data) VALUES (?, ?)
+                 ON CONFLICT(account_id) DO UPDATE SET data = excluded.data`,
+                [key, JSON.stringify(config)],
+            );
+        }
+        catch (error: any) {
+            throw storageError('保存', key, error);
         }
     }
 
     function removeAccount(id: string): void {
-        if (!split) return;
-        const file = path.join(accountDir, accountFilename(id));
-        try { fs.unlinkSync(file); }
-        catch (error: any) { if (error.code !== 'ENOENT') throw storageError('保存', file, error); }
-        accountJson.delete(id);
+        const key = String(id || '');
+        if (!key) return;
+        try {
+            sqlite.run('DELETE FROM account_configs WHERE account_id = ?', [key]);
+        }
+        catch (error: any) {
+            throw storageError('保存', key, error);
+        }
     }
 
     return { load, saveGlobal, saveAccount, removeAccount };

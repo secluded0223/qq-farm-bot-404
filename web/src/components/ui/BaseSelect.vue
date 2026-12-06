@@ -21,6 +21,13 @@ const containerRef = ref<HTMLElement | null>(null)
 const triggerRef = ref<HTMLElement | null>(null)
 const dropdownDirection = ref<'down' | 'up'>('down')
 const dropdownMaxHeight = ref(240)
+/**
+ * 是否正在用键盘导航。
+ *
+ * 高亮描边只在键盘操作时出现：鼠标划过也画一圈蓝框会像误触的焦点框，
+ * 视觉上很脏。鼠标场景用背景色区分就够了。
+ */
+const keyboardNav = ref(false)
 
 const selectedLabel = computed(() => {
   const selected = props.options?.find(opt => opt.value === model.value)
@@ -65,9 +72,24 @@ function selectOption(value: string | number) {
   triggerRef.value?.focus()
 }
 
+/** 鼠标点开：关掉键盘高亮，避免鼠标场景下出现硬描边。 */
+function onTriggerClick() {
+  keyboardNav.value = false
+  void toggleDropdown()
+}
+
+/** 鼠标移到选项上：切到鼠标模式，描边收起，只留背景色。 */
+function onOptionHover(index: number, disabled?: boolean) {
+  if (disabled)
+    return
+  keyboardNav.value = false
+  activeIndex.value = index
+}
+
 async function onKeydown(event: KeyboardEvent) {
   if (props.disabled)
     return
+  keyboardNav.value = true
   if (event.key === 'Tab') {
     isOpen.value = false
     return
@@ -172,7 +194,7 @@ onUnmounted(() => {
           'is-open': isOpen,
         }"
         @keydown="onKeydown"
-        @click="toggleDropdown"
+        @click="onTriggerClick"
       >
         <span class="truncate">{{ selectedLabel }}</span>
         <div class="i-carbon-chevron-down text-lg text-gray-400 transition-transform duration-200" :class="{ 'rotate-180': isOpen }" />
@@ -200,12 +222,12 @@ onUnmounted(() => {
               class="cursor-pointer px-3 py-2 text-sm transition-colors hover:bg-gray-100 dark:hover:bg-gray-700/50"
               :class="{
                 'text-primary': model === opt.value,
-                'is-active': activeIndex === index,
+                'is-active': activeIndex === index && keyboardNav,
                 'text-gray-400 cursor-not-allowed hover:bg-transparent dark:text-gray-500': opt.disabled,
                 'text-gray-700 dark:text-gray-200': model !== opt.value && !opt.disabled,
               }"
               @pointerdown.prevent
-              @mouseenter="!opt.disabled && (activeIndex = index)"
+              @mouseenter="onOptionHover(index, opt.disabled)"
               @click="!opt.disabled && selectOption(opt.value)"
             >
               <slot name="option" :option="opt" :selected="model === opt.value">

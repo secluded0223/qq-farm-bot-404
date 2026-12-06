@@ -6,7 +6,15 @@ export interface MenuItem {
   label: string
   icon: string
   component: () => Promise<any>
-  adminOnly?: boolean
+  /** 仅平台管理员可见/可进；租户登录时菜单隐藏，直接访问也会被路由守卫挡回。 */
+  platformOnly?: boolean
+  /**
+   * 侧边栏分组。平台专属页默认归到「管理员」组（在「用户」处断开），
+   * 大屏是运维入口、要常驻最顶部，所以单独指定 main。
+   */
+  navGroup?: 'main' | 'admin'
+  /** 仅用户（租户）可见；平台管理员不需要给自己订阅。 */
+  tenantOnly?: boolean
   showInNav?: boolean
   /** 该页面属于哪些浏览场景；不填表示两个场景都显示（概览、设置这类与场景无关的页面）。 */
   scenes?: GameScene[]
@@ -18,6 +26,16 @@ export interface MenuItem {
  * 改由顶部栏的场景开关整体切换，菜单跟着换，页面内部再按场景渲染对应面板。
  */
 export const menuRoutes: MenuItem[] = [
+  {
+    // 运维大屏放在最前面：它是平台管理员进后台第一眼要看的东西。
+    path: 'screen',
+    name: 'screen',
+    label: '大屏',
+    icon: 'i-carbon-dashboard',
+    component: () => import('@/views/SiteScreen.vue'),
+    platformOnly: true,
+    navGroup: 'main',
+  },
   {
     path: '',
     name: 'dashboard',
@@ -84,10 +102,59 @@ export const menuRoutes: MenuItem[] = [
     component: () => import('@/views/CurrencyLedger.vue'),
   },
   {
+    path: 'subscribe',
+    name: 'subscribe',
+    label: '套餐',
+    icon: 'i-carbon-purchase',
+    component: () => import('@/views/Subscribe.vue'),
+    tenantOnly: true,
+  },
+  {
     path: 'settings',
     name: 'Settings',
     label: '设置',
     icon: 'i-carbon-settings',
     component: () => import('@/views/Settings.vue'),
+  },
+  {
+    path: 'tenants',
+    name: 'tenants',
+    label: '用户',
+    icon: 'i-carbon-user-admin',
+    component: () => import('@/views/Tenants.vue'),
+    platformOnly: true,
+  },
+  {
+    path: 'plans',
+    name: 'plans',
+    label: '套餐',
+    icon: 'i-carbon-currency',
+    component: () => import('@/views/Plans.vue'),
+    platformOnly: true,
+  },
+  {
+    path: 'orders',
+    name: 'orders',
+    label: '订单',
+    icon: 'i-carbon-list-checked',
+    component: () => import('@/views/Orders.vue'),
+    platformOnly: true,
+  },
+  {
+    // 激活码和订单是两条并行的开通渠道：订单走在线支付，激活码走线下/分销。
+    path: 'activation-codes',
+    name: 'activationCodes',
+    label: '激活码',
+    icon: 'i-carbon-ticket',
+    component: () => import('@/views/ActivationCodes.vue'),
+    platformOnly: true,
+  },
+  {
+    path: 'payment',
+    name: 'payment',
+    label: '支付',
+    icon: 'i-carbon-wallet',
+    component: () => import('@/views/PaymentSettings.vue'),
+    platformOnly: true,
   },
 ]

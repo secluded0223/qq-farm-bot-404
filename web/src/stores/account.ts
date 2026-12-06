@@ -88,6 +88,19 @@ export const useAccountStore = defineStore('account', () => {
     }
   }
 
+  /**
+   * 清空账号列表与当前选中账号。
+   *
+   * 会话边界（登录、登出、换号、令牌被换掉）必须调用：Pinia 是进程内单例，
+   * 不清就会把上一个用户的账号留在页面上——这在多租户下等同于越权展示。
+   */
+  function reset() {
+    accounts.value = []
+    currentAccountId.value = ''
+    logs.value = []
+    loading.value = false
+  }
+
   function selectAccount(id: string) {
     currentAccountId.value = id
   }
@@ -157,6 +170,7 @@ export const useAccountStore = defineStore('account', () => {
     loading,
     logs,
     fetchAccounts,
+    reset,
     selectAccount,
     startAccount,
     stopAccount,

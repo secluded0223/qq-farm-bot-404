@@ -15,8 +15,10 @@ import { useStrategySettings } from '@/composables/settings/useStrategySettings'
 import { useUserSettings } from '@/composables/settings/useUserSettings'
 import { useAdminSystemConfig } from '@/composables/useAdminSystemConfig'
 import { useSettingStore } from '@/stores/setting'
+import { useUserStore } from '@/stores/user'
 
 const settingStore = useSettingStore()
+const userStore = useUserStore()
 const route = useRoute()
 
 type SettingsTabKey = 'account' | 'account-config' | 'notification' | 'system'
@@ -33,13 +35,13 @@ function getInitialSettingsTab(): SettingsTabKey {
   if (LEGACY_SETTINGS_TABS[requested])
     return LEGACY_SETTINGS_TABS[requested]
   if (SETTINGS_TAB_KEYS.includes(requested as SettingsTabKey))
-    return requested as SettingsTabKey
+    return requested === 'system' && !userStore.isPlatformAdmin ? 'account' : requested as SettingsTabKey
   const saved = localStorage.getItem('settings-active-tab')
   if (saved && LEGACY_SETTINGS_TABS[saved])
     return LEGACY_SETTINGS_TABS[saved]
-  return SETTINGS_TAB_KEYS.includes(saved as SettingsTabKey)
-    ? saved as SettingsTabKey
-    : 'account'
+  if (SETTINGS_TAB_KEYS.includes(saved as SettingsTabKey))
+    return saved === 'system' && !userStore.isPlatformAdmin ? 'account' : saved as SettingsTabKey
+  return 'account'
 }
 
 const activeTab = ref<SettingsTabKey>(getInitialSettingsTab())
@@ -56,12 +58,15 @@ watch(activeTab, (newTab) => {
   void scrollActiveTabIntoView()
 })
 
-const tabs = [
+const SETTINGS_TABS: { key: SettingsTabKey, label: string, icon: string }[] = [
   { key: 'account', label: '账号管理', icon: 'i-carbon-user-settings' },
   { key: 'account-config', label: '账号设置', icon: 'i-carbon-settings-adjust' },
   { key: 'notification', label: '离线设置', icon: 'i-carbon-notification' },
+  // 系统配置是全局参数（设备预设、代理、版本），只有平台管理员能改。
   { key: 'system', label: '系统配置', icon: 'i-carbon-settings-services' },
-] as const
+]
+
+const tabs = computed(() => SETTINGS_TABS.filter(tab => tab.key !== 'system' || userStore.isPlatformAdmin))
 
 const modalVisible = ref(false)
 const modalConfig = ref({
@@ -108,7 +113,7 @@ const {
   accountsLoading,
   currentAccountId,
   currentAccountName,
-  userIsAdmin,
+  canBulkOps,
   showModal,
   showDeleteConfirm,
   deleteLoading,
@@ -274,7 +279,7 @@ onMounted(async () => {
           :accounts="accounts"
           :accounts-loading="accountsLoading"
           :current-account-id="currentAccountId"
-          :user-is-admin="userIsAdmin"
+          :can-bulk-ops="canBulkOps"
           :stopped-accounts-count="stoppedAccountsCount"
           :is-add-account-disabled="isAddAccountDisabled"
           :add-account-disabled-reason="addAccountDisabledReason"

@@ -10,6 +10,7 @@ import { menuRoutes } from '@/router/menu'
 import { useAccountStore } from '@/stores/account'
 import { useAppStore } from '@/stores/app'
 import { SCENE_BRAND, useSceneStore } from '@/stores/scene'
+import { logoutSession } from '@/stores/session'
 import { useShopStore } from '@/stores/shop'
 import { useStatusStore } from '@/stores/status'
 import { useUpdateStore } from '@/stores/update'
@@ -149,22 +150,68 @@ const connectionStatus = computed(() => {
 })
 
 // 根据用户角色和当前浏览场景过滤导航菜单
-const navItems = computed(() => {
-  const isAdmin = userStore.isAdmin
-  return menuRoutes
-    .filter(item => item.showInNav !== false && (!item.adminOnly || isAdmin))
+const navGroups = computed(() => {
+  const items = menuRoutes
+    .filter(item => item.showInNav !== false && (!item.platformOnly || userStore.isPlatformAdmin))
+    .filter(item => !item.tenantOnly || userStore.isTenant)
     .filter(item => !item.scenes || item.scenes.includes(scene.value))
     .map(item => ({
       path: item.path ? `/${item.path}` : '/',
       label: item.label,
       icon: item.icon,
+      // 平台专属页默认进「管理员」组；大屏用 navGroup: 'main' 留在最顶部。
+      admin: (item.navGroup || (item.platformOnly ? 'admin' : 'main')) === 'admin',
     }))
+
+  const main = items.filter(item => !item.admin)
+  const admin = items.filter(item => item.admin)
+  // 租户登录时 admin 为空，这一组连标题都不会渲染。
+  return [
+    { key: 'main', title: '', items: main },
+    { key: 'admin', title: '管理员', items: admin },
+  ].filter(group => group.items.length > 0)
 })
 
 // 牧场场景没有可配置的品牌名，整站按场景换皮时固定用牧场标题。
 const brand = computed(() => (scene.value === 'ranch'
   ? SCENE_BRAND.ranch
   : { title: loginPageConfig.value.title || SCENE_BRAND.farm.title, subtitle: SCENE_BRAND.farm.subtitle }))
+
+// 租户信息只在租户登录时出现；平台管理员看的是所有租户，不需要这里再显示一份。
+// 配额直接用账号列表长度算，比等服务端返回 accountCount 更及时。
+const planLabel = computed(() => (userStore.plan ? userStore.planLabel : '未订阅'))
+const quotaText = computed(() => {
+  if (userStore.isPlatformAdmin)
+    return ''
+  if (!userStore.isSubscribed)
+    return '未订阅'
+  const limit = userStore.accountLimit
+  if (limit === -1)
+    return ''
+  return `${accountStore.accounts.length}/${limit}`
+})
+const expiryText = computed(() => {
+  if (userStore.isTenant && !userStore.isSubscribed)
+    return '去购买'
+  const days = userStore.remainingDays
+  if (days === null)
+    return '长期有效'
+  if (days <= 0)
+    return '已到期'
+  return `${days} 天后到期`
+})
+const expiryToneClass = computed(() => {
+  if (userStore.isTenant && !userStore.isSubscribed)
+    return 'text-red-500 font-semibold'
+  const days = userStore.remainingDays
+  if (days === null)
+    return 'opacity-60'
+  if (days <= 0)
+    return 'text-red-500 font-semibold'
+  if (days <= 7)
+    return 'text-amber-500 font-semibold'
+  return 'opacity-60'
+})
 
 const hasActiveMysteryOffer = computed(() => {
   const offer = mysteryOffer.value
@@ -197,7 +244,8 @@ async function handleLogout() {
     return
   logoutLoading.value = true
   try {
-    await userStore.logout()
+    // logoutSession 会连账号/状态一起清掉，避免下一个登录的人看到上一个用户的账号。
+    await logoutSession()
     await router.push('/login')
   }
   finally {
@@ -209,7 +257,7 @@ async function handleLogout() {
 <template>
   <aside
     id="app-sidebar"
-    class="fixed inset-y-0 left-0 z-50 h-full max-w-[calc(100%_-_2rem)] w-72 flex shrink-0 flex-col border-r border-gray-200/60 p-3 transition-transform duration-300 lg:static lg:visible lg:w-56 lg:translate-x-0 xl:w-64 dark:border-gray-700/60"
+    class="fixed inset-y-0 left-0 z-50 h-full max-w-[calc(100%_-_2rem)] w-72 flex shrink-0 flex-col border-r border-gray-200/60 p-3 transition-transform duration-300 lg:visible lg:static lg:w-56 xl:w-64 lg:translate-x-0 dark:border-gray-700/60"
     :class="sidebarOpen ? 'translate-x-0' : 'invisible -translate-x-full'"
     :style="{ background: 'color-mix(in srgb, var(--surface-1) 90%, transparent)', color: 'var(--theme-text)' }"
   >
@@ -247,25 +295,60 @@ async function handleLogout() {
 
     <!-- Navigation -->
     <nav class="custom-scrollbar flex-1 overflow-y-auto px-1 py-1 space-y-1">
-      <router-link
-        v-for="item in navItems"
-        :key="item.path"
-        :to="item.path"
-        :active-class="item.path === '/' ? '' : 'router-link-active'"
-        :exact-active-class="item.path === '/' ? 'router-link-active' : 'router-link-exact-active'"
-        class="nav-item group relative flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors duration-200"
-      >
-        <span class="nav-icon h-9 w-9 flex flex-none items-center justify-center rounded-lg text-[22px] transition-colors duration-200">
-          <div :class="[item.icon]" />
-        </span>
-        <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ item.label }}</span>
-        <span
-          v-if="item.path === '/shop' && hasActiveMysteryOffer"
-          class="h-2 w-2 shrink-0 rounded-full bg-red-500 shadow-[0_0_0_3px_rgba(239,68,68,0.15)]"
-          title="神秘商人已出现"
-        />
-      </router-link>
+      <template v-for="group in navGroups" :key="group.key">
+        <!-- 分组小标题：只有平台管理员会看到「管理员」这一组 -->
+        <div v-if="group.title" class="mb-1 mt-4 flex items-center gap-2 px-2 pt-1">
+          <span class="text-[11px] text-gray-400 font-semibold tracking-wider dark:text-gray-500">{{ group.title }}</span>
+          <span class="h-px flex-1 bg-gray-200 dark:bg-gray-700/70" />
+        </div>
+        <router-link
+          v-for="item in group.items"
+          :key="item.path"
+          :to="item.path"
+          :active-class="item.path === '/' ? '' : 'router-link-active'"
+          :exact-active-class="item.path === '/' ? 'router-link-active' : 'router-link-exact-active'"
+          class="nav-item group relative flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors duration-200"
+        >
+          <span class="nav-icon h-9 w-9 flex flex-none items-center justify-center rounded-lg text-[22px] transition-colors duration-200">
+            <div :class="[item.icon]" />
+          </span>
+          <span class="min-w-0 flex-1 truncate text-sm font-medium">{{ item.label }}</span>
+          <span
+            v-if="item.path === '/subscribe' && userStore.isTenant && !userStore.isSubscribed"
+            class="h-2 w-2 shrink-0 rounded-full bg-red-500 shadow-[0_0_0_3px_rgba(239,68,68,0.15)]"
+            title="还未订阅套餐"
+          />
+          <span
+            v-if="item.path === '/shop' && hasActiveMysteryOffer"
+            class="h-2 w-2 shrink-0 rounded-full bg-red-500 shadow-[0_0_0_3px_rgba(239,68,68,0.15)]"
+            title="神秘商人已出现"
+          />
+        </router-link>
+      </template>
     </nav>
+
+    <!-- 租户身份：套餐、账号配额、到期时间 -->
+    <div
+      v-if="userStore.isTenant"
+      class="mt-3 flex-none rounded-xl px-3 py-2"
+      style="background: color-mix(in srgb, var(--theme-primary) 8%, transparent);"
+    >
+      <div class="flex items-center justify-between gap-2">
+        <span class="min-w-0 truncate text-xs font-semibold" style="color: var(--theme-text);">
+          {{ userStore.tenantName || userStore.username }}
+        </span>
+        <span
+          class="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold leading-tight uppercase"
+          :style="{ background: 'color-mix(in srgb, var(--theme-primary) 18%, transparent)', color: 'var(--theme-primary)' }"
+        >
+          {{ planLabel }}
+        </span>
+      </div>
+      <div class="mt-1 flex items-center justify-between gap-2 text-[11px]" style="color: var(--theme-text);">
+        <span class="opacity-70">账号 {{ quotaText }}</span>
+        <span :class="expiryToneClass">{{ expiryText }}</span>
+      </div>
+    </div>
 
     <!-- Footer Status -->
     <div class="relative mt-4 flex-none rounded-xl px-3 py-2.5" style="background: color-mix(in srgb, var(--surface-2) 80%, transparent);">

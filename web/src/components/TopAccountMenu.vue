@@ -2,19 +2,32 @@
 import type { Account } from '@/stores/account'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, useTemplateRef } from 'vue'
+import { useRouter } from 'vue-router'
 import api from '@/api'
 import AccountCareerModal from '@/components/AccountCareerModal.vue'
 import AccountModal from '@/components/AccountModal.vue'
 import RemarkModal from '@/components/RemarkModal.vue'
+import BaseButton from '@/components/ui/BaseButton.vue'
+import BaseInput from '@/components/ui/BaseInput.vue'
 import { getPlatformClass, getPlatformLabel, useAccountStore } from '@/stores/account'
+import { logoutSession, resetSessionState } from '@/stores/session'
 import { useStatusStore } from '@/stores/status'
+import { useUserStore } from '@/stores/user'
 
+/**
+ * 右上角唯一的账号入口：用户身份 + 名下游戏账号 + 账户操作。
+ *
+ * 以前这里是两个按钮（游戏账号切换 / 用户菜单），两个下拉并排又挤又丑。
+ * 现在合并成一个：上半部分是用户身份与游戏账号切换，下半部分是购买、改密、退出。
+ */
+const router = useRouter()
 const accountStore = useAccountStore()
 const statusStore = useStatusStore()
+const userStore = useUserStore()
 const { accounts, currentAccount } = storeToRefs(accountStore)
 const { currentStatusReady, status } = storeToRefs(statusStore)
 
-const showAccountDropdown = ref(false)
+const showMenu = ref(false)
 const showAccountModal = ref(false)
 const showRemarkModal = ref(false)
 const showCareerModal = ref(false)
@@ -27,18 +40,16 @@ const failedAvatars = ref(new Set<string>())
 const dropdownId = useId()
 const menuSurface = ref<HTMLElement | null>(null)
 const triggerRef = useTemplateRef<HTMLElement>('trigger')
-const dropdownPos = ref({ top: 0, left: 0, width: 320, maxHeight: 420 })
+const dropdownPos = ref({ top: 0, left: 0, width: 320, maxHeight: 480 })
 
 function onScroll() {
-  if (showAccountDropdown.value) {
+  if (showMenu.value)
     updateDropdownPos()
-  }
 }
 
 function onResize() {
-  if (showAccountDropdown.value) {
+  if (showMenu.value)
     updateDropdownPos()
-  }
 }
 
 onMounted(() => {
@@ -51,7 +62,38 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', onResize)
 })
 
-const platform = computed(() => getPlatformLabel(currentAccount.value?.platform))
+// ---- 用户身份 ----
+const userName = computed(() => userStore.tenantName || userStore.username || '未登录')
+const userInitial = computed(() => userName.value.replace(/[()（）\s]/g, '').slice(0, 1) || '用')
+const roleText = computed(() => {
+  if (userStore.isPlatformAdmin)
+    return '平台管理员'
+  if (!userStore.isSubscribed)
+    return '未购买套餐'
+  return userStore.planLabel || '已订阅'
+})
+
+// ---- 游戏账号 ----
+/** 租户配额：平台管理员或 maxAccounts=-1 时不限。 */
+const quotaLimit = computed(() => userStore.accountLimit)
+const quotaText = computed(() => {
+  if (userStore.isPlatformAdmin || quotaLimit.value === -1)
+    return ''
+  return `${accounts.value.length}/${quotaLimit.value}`
+})
+const needsSubscription = computed(() => !userStore.isPlatformAdmin && !userStore.isSubscribed)
+const atQuota = computed(() => {
+  if (userStore.isPlatformAdmin || needsSubscription.value || quotaLimit.value === -1)
+    return false
+  return accounts.value.length >= quotaLimit.value
+})
+const addAccountTitle = computed(() => {
+  if (needsSubscription.value)
+    return '请先购买套餐'
+  if (atQuota.value)
+    return `已达账号上限（${quotaLimit.value} 个），请升级套餐`
+  return '添加账号'
+})
 
 function cleanText(value: unknown) {
   return String(value || '').trim()
@@ -76,7 +118,7 @@ function liveAccountAvatar() {
 
 function accountDisplayName(acc?: Account | null) {
   if (!acc)
-    return '选择账号'
+    return '未选择账号'
 
   const liveName = currentAccount.value?.id === acc.id ? liveAccountName() : ''
   const nick = cleanText(liveName || acc.nick)
@@ -87,7 +129,7 @@ function accountDisplayName(acc?: Account | null) {
     return nick
   if (remark)
     return remark
-  return cleanText(acc.uin || acc.qq || acc.id) || '选择账号'
+  return cleanText(acc.uin || acc.qq || acc.id) || '未选择账号'
 }
 
 function avatarSource(acc?: Account | null) {
@@ -161,7 +203,7 @@ async function loadCareer() {
 function openCareer() {
   if (!currentAccount.value)
     return
-  closeDropdown()
+  closeMenu()
   showCareerModal.value = true
   loadCareer()
 }
@@ -169,25 +211,25 @@ function openCareer() {
 const displayName = computed(() => accountDisplayName(currentAccount.value))
 const currentAvatarSrc = computed(() => avatarSource(currentAccount.value))
 
-async function openDropdown() {
+async function openMenu() {
   updateDropdownPos()
-  showAccountDropdown.value = true
+  showMenu.value = true
   await nextTick()
   updateDropdownPos()
   menuSurface.value?.querySelector<HTMLElement>('button')?.focus()
 }
 
-function closeDropdown() {
-  showAccountDropdown.value = false
+function closeMenu() {
+  showMenu.value = false
   triggerRef.value?.focus()
 }
 
-function toggleDropdown() {
-  if (showAccountDropdown.value) {
-    closeDropdown()
+function toggleMenu() {
+  if (showMenu.value) {
+    closeMenu()
     return
   }
-  openDropdown()
+  openMenu()
 }
 
 function updateDropdownPos() {
@@ -203,7 +245,7 @@ function updateDropdownPos() {
     window.innerWidth - width - viewportGap,
   )
 
-  const top = Math.min(rect.bottom + viewportGap, Math.max(viewportGap, window.innerHeight - 160))
+  const top = Math.min(rect.bottom + viewportGap, Math.max(viewportGap, window.innerHeight - 200))
   dropdownPos.value = {
     top,
     maxHeight: Math.max(0, window.innerHeight - top - viewportGap),
@@ -215,24 +257,24 @@ function updateDropdownPos() {
 function onMenuFocusout(event: FocusEvent) {
   const next = event.relatedTarget as Node | null
   if (!menuSurface.value?.contains(next) && !triggerRef.value?.contains(next))
-    showAccountDropdown.value = false
+    showMenu.value = false
 }
 
 function selectAccount(acc: any) {
   accountStore.setCurrentAccount(acc)
-  closeDropdown()
+  closeMenu()
 }
 
 function openAddAccount() {
   accountToEdit.value = null
   showAccountModal.value = true
-  closeDropdown()
+  closeMenu()
 }
 
 function openRemarkModal(acc: any) {
   accountToEdit.value = acc
   showRemarkModal.value = true
-  closeDropdown()
+  closeMenu()
 }
 
 async function handleAccountSaved() {
@@ -241,69 +283,150 @@ async function handleAccountSaved() {
   showRemarkModal.value = false
   accountToEdit.value = null
 }
+
+// ---- 修改密码 ----
+const passwordOpen = ref(false)
+const oldPassword = ref('')
+const newPassword = ref('')
+const confirmPassword = ref('')
+const passwordSaving = ref(false)
+const passwordError = ref('')
+
+const passwordMismatch = computed(() => !!confirmPassword.value && newPassword.value !== confirmPassword.value)
+const canSubmitPassword = computed(() =>
+  !!oldPassword.value && !!newPassword.value && newPassword.value === confirmPassword.value && !passwordSaving.value)
+
+function openPassword() {
+  closeMenu()
+  oldPassword.value = ''
+  newPassword.value = ''
+  confirmPassword.value = ''
+  passwordError.value = ''
+  passwordOpen.value = true
+}
+
+async function submitPassword() {
+  if (!canSubmitPassword.value)
+    return
+  passwordSaving.value = true
+  passwordError.value = ''
+  try {
+    const { data } = await api.post(
+      '/api/user/change-password',
+      { oldPassword: oldPassword.value, newPassword: newPassword.value },
+      { skipErrorToast: true } as any,
+    )
+    if (!data?.ok)
+      throw new Error(String(data?.error || '密码修改失败'))
+    passwordOpen.value = false
+    // 后端已吊销全部令牌，本地凭证与页面状态必须一起清掉。
+    userStore.clearSession()
+    resetSessionState()
+    await nextTick()
+    await router.replace({ name: 'login' })
+  }
+  catch (error: any) {
+    passwordError.value = String(error?.response?.data?.error || error?.message || '密码修改失败')
+  }
+  finally {
+    passwordSaving.value = false
+  }
+}
+
+async function logout() {
+  closeMenu()
+  await logoutSession()
+  await router.replace({ name: 'login' })
+}
 </script>
 
 <template>
-  <div class="relative">
+  <div class="relative shrink-0">
     <button
       ref="trigger"
       type="button"
-      :aria-expanded="showAccountDropdown"
+      :aria-expanded="showMenu"
       :aria-controls="dropdownId"
-      aria-label="选择和管理账号"
-      class="min-h-11 max-w-[min(40vw,280px)] flex items-center gap-1 rounded-xl px-1.5 py-1 text-left transition sm:gap-3 sm:px-3 sm:py-2 hover:bg-gray-100/70 dark:hover:bg-gray-700/50"
-      @keydown.escape="closeDropdown"
-      @click="toggleDropdown"
+      aria-label="用户与游戏账号菜单"
+      class="max-w-[min(46vw,260px)] min-h-11 flex items-center gap-2 rounded-xl px-1.5 py-1 text-left transition sm:gap-2.5 hover:bg-gray-100/70 sm:px-2.5 sm:py-1.5 dark:hover:bg-gray-700/50"
+      @keydown.escape="closeMenu"
+      @click="toggleMenu"
     >
-      <div class="h-9 w-9 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 ring-1 ring-gray-200 transition dark:bg-gray-700 hover:ring-2 dark:ring-gray-600 hover:ring-[var(--theme-primary)]">
+      <!-- 有当前游戏账号就显示它的头像，没有就显示用户首字母 -->
+      <div class="h-9 w-9 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 ring-1 ring-gray-200 dark:bg-gray-700 dark:ring-gray-600">
         <img
-          v-if="shouldShowAvatar(currentAccount)"
+          v-if="currentAccount && shouldShowAvatar(currentAccount)"
           :src="currentAvatarSrc"
           :alt="displayName"
           class="h-full w-full object-cover"
           @error="markAvatarFailed(currentAccount)"
         >
-        <span v-else class="text-sm text-gray-500 font-semibold dark:text-gray-300">
+        <span
+          v-else-if="currentAccount"
+          class="text-sm text-gray-500 font-semibold dark:text-gray-300"
+        >
           {{ avatarInitial(currentAccount) }}
         </span>
+        <span
+          v-else
+          class="h-full w-full flex items-center justify-center text-sm text-white font-semibold"
+          :style="{ background: 'var(--theme-primary)' }"
+        >
+          {{ userInitial }}
+        </span>
       </div>
-          <div class="min-w-0 flex flex-col items-center">
-            <span class="w-full truncate text-center text-sm text-gray-900 font-semibold dark:text-gray-100">
-              {{ displayName }}
-            </span>
-            <span
-              v-if="platform"
-              class="mt-0.5 rounded px-1 py-0.2 text-xs font-medium leading-tight"
-              :class="getPlatformClass(currentAccount?.platform)"
-            >
-              {{ platform }}
-            </span>
-          </div>
+
+      <div class="min-w-0 flex flex-col">
+        <span class="w-full truncate text-sm text-gray-900 font-semibold dark:text-gray-100">
+          {{ userName }}
+        </span>
+        <span class="w-full truncate text-xs text-gray-500 dark:text-gray-400">
+          {{ currentAccount ? displayName : '未选择账号' }}
+        </span>
+      </div>
+
       <div
         class="i-carbon-chevron-down shrink-0 text-gray-400 transition-transform duration-200"
-        :class="{ 'rotate-180': showAccountDropdown }"
+        :class="{ 'rotate-180': showMenu }"
       />
     </button>
 
     <Teleport to="body">
       <div
-        v-if="showAccountDropdown"
+        v-if="showMenu"
         class="fixed inset-0 z-[9998] bg-transparent"
-        @click="closeDropdown"
+        @click="closeMenu"
       />
 
       <div
-        v-if="showAccountDropdown"
+        v-if="showMenu"
         :id="dropdownId"
         ref="menuSurface"
-        role="region"
-        aria-label="账号列表与管理"
+        role="menu"
+        aria-label="用户与游戏账号"
         class="account-menu-surface fixed z-[9999] overflow-y-auto border border-gray-200/70 rounded-xl bg-white/95 py-1 shadow-xl backdrop-blur-sm dark:border-gray-700/70 dark:bg-gray-900/95"
         :style="{ top: `${dropdownPos.top}px`, left: `${dropdownPos.left}px`, width: `${dropdownPos.width}px`, maxHeight: `${dropdownPos.maxHeight}px` }"
-        @keydown.escape.stop.prevent="closeDropdown"
+        @keydown.escape.stop.prevent="closeMenu"
         @focusout="onMenuFocusout"
       >
-        <div class="custom-scrollbar max-h-72 overflow-y-auto">
+        <!-- 身份区 -->
+        <div class="border-b border-gray-100 px-4 pb-2 pt-1.5 dark:border-gray-700/60">
+          <div class="truncate text-sm text-gray-900 font-semibold dark:text-gray-100">
+            {{ userName }}
+          </div>
+          <div class="mt-0.5 flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+            <span class="font-mono">{{ userStore.username }}</span>
+            <span class="opacity-40">·</span>
+            <span :class="userStore.isTenant && !userStore.isSubscribed ? 'text-amber-600 dark:text-amber-400' : ''">{{ roleText }}</span>
+          </div>
+        </div>
+
+        <!-- 游戏账号 -->
+        <div class="flex items-center justify-between px-4 pb-1 pt-2 text-xs text-gray-400 dark:text-gray-500">
+          <span>游戏账号</span>
+          <span v-if="quotaText" class="font-mono">{{ quotaText }}</span>
+        </div>
+        <div class="custom-scrollbar max-h-64 overflow-y-auto">
           <template v-if="accounts.length > 0">
             <div
               v-for="acc in accounts"
@@ -352,31 +475,61 @@ async function handleAccountSaved() {
             </div>
           </template>
           <div v-else class="px-4 py-3 text-center text-sm text-gray-400">
-            暂无账号
+            {{ needsSubscription ? '购买套餐后可添加游戏账号' : '暂无账号' }}
           </div>
         </div>
+
         <button v-if="currentAccount" type="button" class="min-h-11 w-full flex items-center gap-2 px-4 py-2 text-sm hover:bg-gray-100 dark:hover:bg-gray-700" @click="openCareer">
-          <span class="i-carbon-user-profile" aria-hidden="true" />
+          <span class="i-carbon-user-profile text-gray-500 dark:text-gray-400" aria-hidden="true" />
           查看角色生涯
         </button>
+        <button
+          class="min-h-11 w-full flex items-center gap-2 px-4 py-2 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-45 enabled:hover:bg-gray-100/50 dark:enabled:hover:bg-gray-700/50"
+          :style="{ color: atQuota || needsSubscription ? undefined : 'var(--theme-primary)' }"
+          :disabled="atQuota || needsSubscription"
+          :title="addAccountTitle"
+          @click="openAddAccount"
+        >
+          <div class="i-carbon-add" />
+          <span>添加账号</span>
+          <span v-if="quotaText" class="ml-auto text-xs font-mono opacity-60">{{ quotaText }}</span>
+        </button>
+        <router-link
+          to="/settings"
+          class="w-full flex items-center gap-2 px-4 py-2 text-sm transition-colors hover:bg-gray-100/50 dark:hover:bg-gray-700/50"
+          @click="closeMenu"
+        >
+          <div class="i-carbon-add-alt text-gray-500 dark:text-gray-400" />
+          <span>管理账号</span>
+        </router-link>
+
+        <!-- 账户操作 -->
         <div class="mt-1 border-t border-gray-100 pt-1 dark:border-gray-700">
-          <button
-            class="w-full flex items-center gap-2 px-4 py-2 text-sm transition-colors hover:bg-gray-100/50 dark:hover:bg-gray-700/50"
-            :style="{ color: 'var(--theme-primary)' }"
-            @click="openAddAccount"
-          >
-            <div class="i-carbon-add" />
-            <span>添加账号</span>
-          </button>
           <router-link
-            to="/settings"
-            class="w-full flex items-center gap-2 px-4 py-2 text-sm transition-colors hover:bg-gray-100/50 dark:hover:bg-gray-700/50"
-            :style="{ color: 'var(--theme-primary)' }"
-            @click="closeDropdown"
+            v-if="userStore.isTenant"
+            to="/subscribe"
+            class="w-full flex items-center gap-2 px-4 py-2 text-sm transition-colors hover:bg-gray-100/60 dark:hover:bg-gray-700/50"
+            @click="closeMenu"
           >
-            <div class="i-carbon-add-alt" />
-            <span>管理账号</span>
+            <div class="i-carbon-purchase text-gray-500 dark:text-gray-400" />
+            套餐
           </router-link>
+          <button
+            type="button"
+            class="w-full flex items-center gap-2 px-4 py-2 text-sm transition-colors hover:bg-gray-100/60 dark:hover:bg-gray-700/50"
+            @click="openPassword"
+          >
+            <div class="i-carbon-password text-gray-500 dark:text-gray-400" />
+            修改密码
+          </button>
+          <button
+            type="button"
+            class="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-600 transition-colors hover:bg-red-50/60 dark:text-red-400 dark:hover:bg-red-950/30"
+            @click="logout"
+          >
+            <div class="i-carbon-logout" />
+            退出登录
+          </button>
         </div>
       </div>
     </Teleport>
@@ -405,6 +558,49 @@ async function handleAccountSaved() {
         @close="showCareerModal = false"
         @refresh="loadCareer"
       />
+
+      <!-- 修改密码 -->
+      <div v-if="passwordOpen" class="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-gray-950/45 backdrop-blur-sm" @click="passwordOpen = false" />
+        <div class="relative max-w-sm w-full border border-gray-200 rounded-xl bg-white p-5 shadow-2xl dark:border-gray-700 dark:bg-gray-900">
+          <h3 class="text-base text-gray-900 font-bold dark:text-gray-100">
+            修改密码
+          </h3>
+          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            修改后所有设备的登录状态都会失效，需要用新密码重新登录。
+          </p>
+          <div class="mt-3 space-y-3">
+            <BaseInput v-model="oldPassword" type="password" label="当前密码" autocomplete="current-password" :disabled="passwordSaving" />
+            <BaseInput
+              v-model="newPassword"
+              type="password"
+              label="新密码"
+              autocomplete="new-password"
+              hint="至少 6 位，且包含大小写字母、数字、符号中的至少两种"
+              :disabled="passwordSaving"
+            />
+            <BaseInput
+              v-model="confirmPassword"
+              type="password"
+              label="确认新密码"
+              autocomplete="new-password"
+              :error="passwordMismatch ? '两次输入的新密码不一致' : ''"
+              :disabled="passwordSaving"
+            />
+          </div>
+          <p v-if="passwordError" role="alert" class="mt-3 text-sm text-red-600 dark:text-red-400">
+            {{ passwordError }}
+          </p>
+          <div class="mt-4 flex justify-end gap-2">
+            <BaseButton variant="ghost" size="sm" :disabled="passwordSaving" @click="passwordOpen = false">
+              取消
+            </BaseButton>
+            <BaseButton variant="primary" size="sm" :loading="passwordSaving" :disabled="!canSubmitPassword" @click="submitPassword">
+              确认修改
+            </BaseButton>
+          </div>
+        </div>
+      </div>
     </Teleport>
   </div>
 </template>

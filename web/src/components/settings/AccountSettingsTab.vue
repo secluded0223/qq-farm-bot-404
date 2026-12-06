@@ -9,7 +9,7 @@ const props = defineProps<{
   accounts: any[]
   accountsLoading: boolean
   currentAccountId: string | number | null | undefined
-  userIsAdmin: boolean
+  canBulkOps: boolean
   stoppedAccountsCount: number
   isAddAccountDisabled: boolean
   addAccountDisabledReason: string
@@ -97,7 +97,7 @@ function accountAvatar(acc: any) {
       </h3>
       <div class="flex flex-wrap gap-2">
         <BaseButton
-          v-if="userIsAdmin"
+          v-if="canBulkOps"
           variant="secondary"
           size="sm"
           :loading="refreshAllLoading"
@@ -108,7 +108,7 @@ function accountAvatar(acc: any) {
           <span class="sm:hidden">全部续期</span>
         </BaseButton>
         <BaseButton
-          v-if="userIsAdmin"
+          v-if="canBulkOps"
           variant="secondary"
           size="sm"
           :disabled="stoppedAccountsCount === 0"
@@ -153,7 +153,7 @@ function accountAvatar(acc: any) {
       </BaseButton>
     </div>
 
-    <div v-else class="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr))]">
+    <div v-else class="[grid-template-columns:repeat(auto-fill,minmax(min(100%,17rem),1fr))] grid gap-4">
       <div
         v-for="acc in accounts"
         :key="acc.id"
@@ -206,7 +206,7 @@ function accountAvatar(acc: any) {
               class="border rounded-full shadow-sm transition-all duration-500 ease-in-out sm:w-20 active:scale-95"
               :class="acc.running ? 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100 focus:ring-red-500 active:border-red-300 dark:border-red-800 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30 dark:focus:ring-red-500 dark:active:border-red-700' : 'border-green-200 bg-green-50 text-green-600 hover:bg-green-100 focus:ring-green-500 active:border-green-300 dark:border-green-800 dark:bg-green-900/20 dark:text-green-400 dark:hover:bg-green-900/30 dark:focus:ring-green-500 dark:active:border-green-700'"
               :disabled="!acc.running && isAccountOpsDisabled"
-              :title="!acc.running && isAccountOpsDisabled ? '账号已到期，无法启动账号' : ''"
+              :title="!acc.running && isAccountOpsDisabled ? '用户已到期，无法启动账号' : ''"
               @click="emit('toggle', acc)"
             >
               <div :class="acc.running ? 'i-carbon-stop-filled' : 'i-carbon-play-filled'" class="mr-1" />

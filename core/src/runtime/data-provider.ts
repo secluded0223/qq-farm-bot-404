@@ -1,6 +1,7 @@
 export {};
 const { findAccountByRef, normalizeAccountRef, resolveAccountId: resolveAccountIdByList } = require('../services/account-resolver');
 const { getSchedulerRegistrySnapshot } = require('../services/scheduler');
+const { checkCanStartAccount } = require('../services/tenant-quota');
 
 interface DataProviderOptions {
     workers: Record<string, any>;
@@ -523,6 +524,13 @@ function createDataProvider(options: DataProviderOptions) {
             const accountId = resolveAccountRefId(accountRef);
             const acc = findAccountByAnyRef(accountId || accountRef);
             if (!acc) return false;
+            // 配额/到期校验放在这一层：手动启动、开机自动启动、定时任务三条路径都经过这里。
+            // 不满足时返回 false，开机自动启动会跳过该账号而不是让整个启动流程失败。
+            const check = checkCanStartAccount(acc, {
+                isRunning: (id: string) => !!workers[id],
+                accounts: (getStoredAccountsList() || []) as any[],
+            });
+            if (!check.ok) return false;
             await refreshCodeBeforeStart(acc, String(accountId || acc.id || ''));
             const latest = findAccountByAnyRef(accountId || accountRef) || acc;
             startWorker(latest);

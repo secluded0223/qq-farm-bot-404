@@ -22,11 +22,11 @@ export {};
  *   1020002 = 服务或方法不存在（换 service 再试）
  * 详见 services/debug-proto.ts 顶部注释。**用完请删掉开关文件**。
  */
-const { getAccId, handleApiError } = require('./middleware');
+const { getAccId, handleApiError, requirePlatformAdmin } = require('./middleware');
 const { sendRawProto, isDebugProtoEnabled, getSwitchFile } = require('../../services/debug-proto');
 
 function mountDebugRoutes(app: Application, ctx: AdminContext): void {
-    app.get('/api/debug/proto', (_req: Request, res: Response) => {
+    app.get('/api/debug/proto', requirePlatformAdmin, (_req: Request, res: Response) => {
         return res.json({
             ok: true,
             data: {
@@ -37,7 +37,7 @@ function mountDebugRoutes(app: Application, ctx: AdminContext): void {
         });
     });
 
-    app.post('/api/debug/proto', async (req: Request, res: Response) => {
+    app.post('/api/debug/proto', requirePlatformAdmin, async (req: Request, res: Response) => {
         if (!getAccId(ctx, req)) {
             return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
         }

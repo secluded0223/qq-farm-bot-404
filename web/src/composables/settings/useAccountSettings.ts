@@ -24,26 +24,32 @@ export function useAccountSettings(showAlert: (message: string, type?: AlertType
   const refreshAllLoading = ref(false)
   const refreshingAccountId = ref('')
 
-  const userIsAdmin = computed(() => userStore.isAdmin)
-  const isAccountOpsDisabled = computed(() => !userStore.isAdmin && userStore.isExpired)
+  const userIsAdmin = computed(() => userStore.isPlatformAdmin)
+  // 批量续期、清理停用号在服务端都按身份裁剪过范围，租户也应该能用。
+  const canBulkOps = computed(() => true)
+  const isAccountOpsDisabled = computed(() => !userStore.isPlatformAdmin && userStore.isExpired)
   const quotaLimit = computed(() => {
     const limit = userStore.accountLimit
     if (limit === undefined || limit === null)
       return 3
     return limit
   })
+  /** 未订阅时配额为 0，但提示要说「去订阅」而不是「配额用完了」。 */
+  const needsSubscription = computed(() => !userStore.isPlatformAdmin && !userStore.isSubscribed)
   const isOverQuota = computed(() => {
-    if (userStore.isAdmin)
+    if (userStore.isPlatformAdmin || needsSubscription.value)
       return false
     const limit = quotaLimit.value
     if (limit === -1)
       return false
     return accounts.value.length >= limit
   })
-  const isAddAccountDisabled = computed(() => isAccountOpsDisabled.value || isOverQuota.value)
+  const isAddAccountDisabled = computed(() => isAccountOpsDisabled.value || needsSubscription.value || isOverQuota.value)
   const addAccountDisabledReason = computed(() => {
+    if (needsSubscription.value)
+      return '请先在「订阅」页选择套餐'
     if (isAccountOpsDisabled.value)
-      return '账号已到期，无法添加账号'
+      return '用户已到期，无法添加账号'
     if (isOverQuota.value)
       return '已超过配额，无法添加账号'
     return ''
@@ -206,6 +212,7 @@ export function useAccountSettings(showAlert: (message: string, type?: AlertType
     currentAccountId,
     currentAccountName,
     userIsAdmin,
+    canBulkOps,
     showModal,
     showDeleteConfirm,
     deleteLoading,
@@ -218,6 +225,7 @@ export function useAccountSettings(showAlert: (message: string, type?: AlertType
     stoppedAccountsCount,
     isAddAccountDisabled,
     addAccountDisabledReason,
+    needsSubscription,
     isAccountOpsDisabled,
     fetchAccounts,
     selectFirstAccountIfNeeded,

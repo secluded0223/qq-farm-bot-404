@@ -21,11 +21,13 @@
     "build:mac": "tsc && tsc -p tsconfig.client.json && pkg . --no-bytecode --targets node18-macos-x64,node18-macos-arm64 --out-path dist/bin",
     "lint": "eslint . --fix",
     "inspect:cdn": "node scripts/find-cdn-resource.js",
+    "migrate:tenant": "node scripts/migrate-tenant.cjs",
     "test": "pnpm run build:ts && node --test tests/*.test.js"
   },
   "dependencies": {
     "@qq-farm-bot/session-contract": "workspace:*",
     "axios": "^1.6.0",
+    "better-sqlite3": "^13.2.0",
     "express": "^4.21.0",
     "long": "^5.3.2",
     "node-fetch": "^2.7.0",

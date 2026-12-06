@@ -10,3 +10,7 @@ ignoredBuiltDependencies:
   - '@parcel/watcher'
   - esbuild
   - protobufjs
+
+# better-sqlite3 是原生模块，必须执行安装脚本才能拿到 .node 二进制。
+onlyBuiltDependencies:
+  - better-sqlite3

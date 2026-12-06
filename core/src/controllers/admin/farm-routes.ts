@@ -13,19 +13,23 @@ const store = require('../../models/store');
 const {
     createAuthRequired,
     getAccId,
+    getAccountList,
     handleApiError,
     resolveAccId,
 } = require('./middleware');
+const { findAccountByRef } = require('../../services/account-resolver');
+const { checkCanStartAccount } = require('../../services/tenant-quota');
 
 function mountFarmRoutes(app: Application, ctx: AdminContext): void {
     const authRequired = createAuthRequired(ctx);
 
     // API: 完整状态
     app.get('/api/status', async (req: Request, res: Response) => {
-        const id = getAccId(ctx, req);
-        if (!id) return res.json({ ok: false, error: 'Missing x-account-id' });
-
         try {
+            // 取账号必须放在 try 里：这个接口是前端轮询最频繁的一个，
+            // 越权/失效的 x-account-id 会在这里抛 ACCOUNT_NOT_FOUND。
+            const id = getAccId(ctx, req);
+            if (!id) return res.json({ ok: false, error: 'Missing x-account-id' });
             const data = ctx.provider.getStatus(id);
             if (data && data.status) {
                 const { level, exp } = data.status;
@@ -567,7 +571,16 @@ function mountFarmRoutes(app: Application, ctx: AdminContext): void {
     // API: 启动账号
     app.post('/api/accounts/:id/start', async (req: Request, res: Response) => {
         try {
-            const accountId = resolveAccId(ctx, req.params.id);
+            const accountId = resolveAccId(ctx, req.params.id, req);
+            if (!accountId) throw Object.assign(new Error('账号不存在'), { code: 'ACCOUNT_NOT_FOUND' });
+
+            // 配额/到期校验给出明确原因，而不是笼统的「账号未找到」。
+            const accounts = getAccountList(ctx);
+            const check = checkCanStartAccount(findAccountByRef(accounts, accountId), {
+                isRunning: (id: string) => !!(ctx.provider.isAccountRunning && ctx.provider.isAccountRunning(id)),
+                accounts,
+            });
+            if (!check.ok) throw Object.assign(new Error(check.message || '无法启动账号'), { code: check.code });
 
             // 启动前会先尝试换取新鲜 Code，因此这里是异步的。
             const ok = await ctx.provider.startAccount(accountId);
@@ -583,7 +596,8 @@ function mountFarmRoutes(app: Application, ctx: AdminContext): void {
     // API: 停止账号
     app.post('/api/accounts/:id/stop', (req: Request, res: Response) => {
         try {
-            const accountId = resolveAccId(ctx, req.params.id);
+            const accountId = resolveAccId(ctx, req.params.id, req);
+            if (!accountId) throw Object.assign(new Error('账号不存在'), { code: 'ACCOUNT_NOT_FOUND' });
 
             const ok = ctx.provider.stopAccount(accountId);
             if (!ok) {

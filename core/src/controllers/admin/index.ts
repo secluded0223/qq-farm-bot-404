@@ -26,6 +26,14 @@ const { mountWxLoginRoutes } = require('./wx-login-routes');
 const { mountQqLoginRoutes } = require('./qq-login-routes');
 const { mountGiftCodeRoutes } = require('./giftcode-routes');
 const { mountCloseFriendRoutes } = require('./close-friend-routes');
+const { mountTenantRoutes } = require('./tenant-routes');
+const { mountPlanRoutes } = require('./plan-routes');
+const { mountOrderRoutes } = require('./order-routes');
+const { mountPaymentRoutes } = require('./payment-routes');
+const { mountSubscriptionRoutes } = require('./subscription-routes');
+const { mountActivationRoutes } = require('./activation-routes');
+const { mountScreenRoutes } = require('./screen-routes');
+const { handleApiError } = require('./middleware');
 const {
     setupSocketIO,
     emitRealtimeStatus: _emitStatus,
@@ -37,10 +45,62 @@ const adminLogger = createModuleLogger('admin');
 
 let ctx: AdminContext | null = null;
 
+/**
+ * 给 Express 的处理器统一加异常兜底。
+ *
+ * Express 4 只捕获同步抛出的异常；`async` 处理器里同步 throw（典型：
+ * `const id = getAccId(ctx, req)` 写在 try 外面）会变成 rejected promise，
+ * Express 看不见 → unhandledRejection → Node 18 起直接结束进程。
+ * 实测一个租户带着别人的 x-account-id 请求 /api/status 就能把整个面板打挂，
+ * 所以这里在挂载路由前把所有处理器包一层，异常一律交给错误中间件。
+ */
+function guardRouteHandlers(app: any): void {
+    const methods = ['get', 'post', 'put', 'patch', 'delete', 'all', 'use'];
+    for (const method of methods) {
+        const original = app[method].bind(app);
+        app[method] = (...args: any[]) => original(...args.map((arg: any) => {
+            if (typeof arg !== 'function') return arg;
+            // 4 个参数是错误中间件，必须保持原签名。
+            if (arg.length >= 4) return arg;
+            return function guardedHandler(req: any, res: any, next: any) {
+                try {
+                    const result = arg(req, res, next);
+                    if (result && typeof result.then === 'function') {
+                        result.catch((error: any) => next(error));
+                    }
+                    return result;
+                }
+                catch (error: any) {
+                    next(error);
+                    return undefined;
+                }
+            };
+        }));
+    }
+}
+
 function startAdminServer(dataProvider: any): void {
     if (ctx) return;
 
     ctx = createAdminContext(dataProvider);
+
+    // 最后一道保险：漏网的 promise rejection 只记日志，不让整个面板退出。
+    // 农场机器人是长驻进程，为一条请求挂掉全站不划算；堆栈照样进日志便于排查。
+    process.on('unhandledRejection', (reason: any) => {
+        adminLogger.error('未处理的 Promise 异常', {
+            error: reason?.message || String(reason),
+            stack: reason?.stack || '',
+        });
+    });
+
+    // 套餐表首次启动时写入默认三档：提前在这里加载，让 data/plans.json 立刻可见可改，
+    // 也让种子/读写失败在启动日志里暴露，而不是等用户点订阅页才报错。
+    try {
+        require('../../models/store/plans').getPlans();
+    }
+    catch (error: any) {
+        adminLogger.error('套餐表加载失败', { error: error?.message || String(error) });
+    }
 
     const app = express();
     app.set('trust proxy', true);
@@ -76,6 +136,9 @@ function startAdminServer(dataProvider: any): void {
     }
     app.use('/game-config', express.static(getResourcePath('gameConfig')));
 
+    // 必须在挂载路由之前：之后注册的所有处理器都会被包上异常兜底。
+    guardRouteHandlers(app);
+
     // Mount route modules
     mountAuthRoutes(app, ctx);
     mountWxLoginRoutes(app, ctx);
@@ -89,6 +152,13 @@ function startAdminServer(dataProvider: any): void {
     mountUpdateRoutes(app, ctx);
     mountGiftCodeRoutes(app, ctx);
     mountCloseFriendRoutes(app, ctx);
+    mountTenantRoutes(app, ctx);
+    mountPlanRoutes(app, ctx);
+    mountOrderRoutes(app, ctx);
+    mountPaymentRoutes(app, ctx);
+    mountSubscriptionRoutes(app, ctx);
+    mountActivationRoutes(app, ctx);
+    mountScreenRoutes(app, ctx);
 
     // SPA fallback
     app.get('*', (req: any, res: any) => {
@@ -100,6 +170,19 @@ function startAdminServer(dataProvider: any): void {
         } else {
             res.status(404).send('web build not found. Please build the web project.');
         }
+    });
+
+    // 统一错误出口：上面 guardRouteHandlers 兜住的异常、以及 Express 自己转发的同步异常
+    // 都在这里变成一致的 JSON（越权访问账号就是 404，而不是 500 或整站崩溃）。
+    app.use((err: any, req: any, res: any, next: any) => {
+        if (res.headersSent) return next(err);
+        adminLogger.error('接口异常', {
+            method: req.method,
+            path: req.path,
+            code: err?.code || '',
+            error: err?.message || String(err),
+        });
+        handleApiError(res, err);
     });
 
     const port: number = CONFIG.adminPort || 3007;

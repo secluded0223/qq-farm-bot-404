@@ -4,6 +4,7 @@ require('./shared-state');
 const globalConfig = require('./global-config');
 const accountConfig = require('./account-config');
 const accounts = require('./accounts');
+const tenants = require('./tenants');
 
 module.exports = {
     // Account config
@@ -65,6 +66,15 @@ module.exports = {
     getAccounts: accounts.getAccounts,
     addOrUpdateAccount: accounts.addOrUpdateAccount,
     deleteAccount: accounts.deleteAccount,
+    reassignTenant: accounts.reassignTenant,
+
+    // Tenants
+    getTenants: tenants.getTenants,
+    getTenant: tenants.getTenant,
+    getTenantByUsername: tenants.getTenantByUsername,
+    createTenant: tenants.createTenant,
+    updateTenant: tenants.updateTenant,
+    isTenantOverQuota: tenants.isOverQuota,
 
     // System config
     getSystemConfig: globalConfig.getSystemConfig,

@@ -1,17 +1,23 @@
 <script setup lang="ts">
+import { useStorage } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import ExpiryBanner from '@/components/ExpiryBanner.vue'
 import MysteryMerchantBanner from '@/components/shop/MysteryMerchantBanner.vue'
 import Sidebar from '@/components/Sidebar.vue'
 import TopAccountMenu from '@/components/TopAccountMenu.vue'
 import SceneSwitch from '@/components/ui/SceneSwitch.vue'
 import { menuRoutes } from '@/router/menu'
+import { useAccountStore } from '@/stores/account'
 import { useAppStore } from '@/stores/app'
 import { SCENE_BRAND, useSceneStore } from '@/stores/scene'
+import { resetSessionState } from '@/stores/session'
+import { useUserStore } from '@/stores/user'
 
 const appStore = useAppStore()
 const sceneStore = useSceneStore()
+const userStore = useUserStore()
 const router = useRouter()
 const { loginPageConfig, sidebarOpen } = storeToRefs(appStore)
 const { scene } = storeToRefs(sceneStore)
@@ -24,6 +30,8 @@ const brandTitle = computed(() => (scene.value === 'ranch'
 // 所以跟着菜单一起回到两个场景都有的个人页。
 const availablePaths = computed(() => new Set(
   menuRoutes
+    .filter(item => !item.platformOnly || userStore.isPlatformAdmin)
+    .filter(item => !item.tenantOnly || userStore.isTenant)
     .filter(item => !item.scenes || item.scenes.includes(scene.value))
     .map(item => item.path ? `/${item.path}` : '/'),
 ))
@@ -32,6 +40,26 @@ watch([() => router.currentRoute.value.path, scene] as const, ([path]) => {
   if (!availablePaths.value.has(path))
     router.replace('/personal')
 }, { immediate: true })
+
+/**
+ * 令牌被换掉时立刻重建会话状态。
+ *
+ * 典型场景：同一浏览器开了两个标签页，A 标签是管理员、B 标签登录成普通用户。
+ * useStorage 会把 token 同步到 A，A 的 Pinia 里还留着管理员的账号列表，
+ * 看起来就像「用户之间没隔离」。这里清空并重新拉取，把窗口压到 0。
+ */
+const tokenRef = useStorage('admin_token', '')
+watch(tokenRef, async (next, prev) => {
+  if (next === prev)
+    return
+  resetSessionState()
+  if (!next) {
+    router.replace({ name: 'login' })
+    return
+  }
+  await userStore.fetchUserInfo()
+  await useAccountStore().fetchAccounts()
+})
 
 onUnmounted(() => {
   // 清理逻辑
@@ -50,7 +78,7 @@ onUnmounted(() => {
     <Sidebar />
 
     <main class="relative h-full min-h-0 min-w-0 flex flex-1 flex-col overflow-hidden">
-      <header class="glass-panel relative z-30 mx-2 mt-2 min-h-14 flex shrink-0 items-center justify-between gap-1 rounded-lg px-2 sm:min-h-16 sm:gap-3 sm:px-4 md:mx-4 md:mt-4 md:px-5">
+      <header class="glass-panel relative z-30 mx-2 mt-2 min-h-14 flex shrink-0 items-center justify-between gap-1 rounded-lg px-2 md:mx-4 md:mt-4 sm:min-h-16 sm:gap-3 md:px-5 sm:px-4">
         <div class="min-w-0 flex flex-1 items-center gap-1.5 sm:gap-3">
           <button
             type="button"
@@ -83,6 +111,7 @@ onUnmounted(() => {
       <!-- Main Content Area -->
       <div class="min-h-0 flex flex-1 flex-col overflow-hidden">
         <MysteryMerchantBanner />
+        <ExpiryBanner />
         <div class="custom-scrollbar min-h-0 flex flex-1 flex-col overflow-y-auto p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] md:p-6 sm:p-4 md:pb-6 sm:pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <RouterView v-slot="{ Component, route }">
             <component :is="Component" :key="route.path" />

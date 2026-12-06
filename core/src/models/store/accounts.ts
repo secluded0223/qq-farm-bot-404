@@ -1,8 +1,12 @@
 import type { Account, AccountsData } from '../../types/account';
 export {};
 
-const { ensureDataDir } = require('../../config/runtime-paths');
-const { readJsonFileStrict, writeJsonFileAtomic, storageError } = require('../../services/json-db');
+const { storageError } = require('../../services/json-db');
+const sqlite = require('../../services/sqlite-db');
+const cipher = require('../../services/credential-cipher');
+
+/** 需要落盘加密的凭据字段。 */
+const SECRET_FIELDS = ['refreshtoken', 'accesstoken', 'loginBuffer'] as const;
 
 const { ACCOUNTS_FILE } = require('./shared-state');
 let accountsCache: AccountsData | null = null;
@@ -14,11 +18,19 @@ function cloneAccounts(data: AccountsData): AccountsData {
 function loadAccounts(): AccountsData {
     accountsCache = null;
     try {
-        ensureDataDir();
-        const raw = readJsonFileStrict(ACCOUNTS_FILE, () => ({ accounts: [], nextId: 1 }));
-        if (!raw || !Array.isArray(raw.accounts)) throw new Error('Invalid accounts data');
+        const rows = sqlite.all('SELECT data FROM accounts ORDER BY CAST(id AS INTEGER) ASC, id ASC');
+        const raw = {
+            accounts: rows.map(row => sqlite.jsonParse(row.data, null)).filter(Boolean),
+            nextId: 0,
+        };
         const data = normalizeAccountsData(raw);
-        if (raw.accounts.some((account: any) => !Number(account?.createdAt))) saveAccounts(data);
+        // 存量明文凭据：检测到任意一条未加密就整表重写为密文（幂等，停服执行最安全）。
+        const hasPlaintextSecret = raw.accounts.some((account: any) =>
+            SECRET_FIELDS.some(field => {
+                const value = String(account?.[field] || '');
+                return !!value && !cipher.isEncrypted(value);
+            }));
+        if (hasPlaintextSecret || raw.accounts.some((account: any) => !Number(account?.createdAt))) saveAccounts(data);
         accountsCache = data;
         return cloneAccounts(data);
     } catch (error: any) {
@@ -26,12 +38,47 @@ function loadAccounts(): AccountsData {
     }
 }
 
+/** 落盘前把凭据字段加密；内存里始终是明文，业务代码无感知。 */
+function sealCredentials(data: AccountsData): AccountsData {
+    return {
+        ...data,
+        accounts: data.accounts.map(account => {
+            const sealed: any = { ...account };
+            for (const field of SECRET_FIELDS) {
+                if (sealed[field]) sealed[field] = cipher.encryptField(sealed[field], String(account.id || ''), field);
+            }
+            return sealed;
+        }),
+    };
+}
+
 function saveAccounts(data: AccountsData): void {
     let normalized: AccountsData;
     try {
-        ensureDataDir();
         normalized = normalizeAccountsData(data);
-        writeJsonFileAtomic(ACCOUNTS_FILE, normalized);
+        const sealed = sealCredentials(normalized);
+        sqlite.tx(() => {
+            const keep = new Set(sealed.accounts.map(account => String(account.id)));
+            for (const row of sqlite.all('SELECT id FROM accounts')) {
+                if (!keep.has(String(row.id))) sqlite.run('DELETE FROM accounts WHERE id = ?', [String(row.id)]);
+            }
+            const upsert = `INSERT INTO accounts (id, tenant_id, name, updated_at, data)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    tenant_id = excluded.tenant_id,
+                    name = excluded.name,
+                    updated_at = excluded.updated_at,
+                    data = excluded.data`;
+            for (const account of sealed.accounts) {
+                sqlite.run(upsert, [
+                    String(account.id),
+                    String((account as any).tenantId || ''),
+                    String(account.name || ''),
+                    Number(account.updatedAt) || Date.now(),
+                    JSON.stringify(account),
+                ]);
+            }
+        });
     }
     catch (error: any) { throw storageError('保存', ACCOUNTS_FILE, error); }
     accountsCache = normalized;
@@ -67,15 +114,21 @@ function normalizeAccount(raw: any): Account {
     };
     const nick = String(source.nick || '').trim();
     if (nick) account.nick = nick;
+    // 租户归属：保留已有值，缺失时不在这里补默认值，由迁移脚本统一回填，
+    // 避免运行期悄悄改写账号归属。
+    const tenantId = String(source.tenantId || '').trim();
+    if (tenantId) account.tenantId = tenantId;
     const wxid = String(source.wxid || '').trim();
     if (wxid) account.wxid = wxid;
     // 微信续期凭证：缺失时留空，续期逻辑会按“需要重新扫码”处理。
-    const refreshtoken = String(source.refreshtoken || '').trim();
-    if (refreshtoken) account.refreshtoken = refreshtoken;
-    const accesstoken = String(source.accesstoken || '').trim();
-    if (accesstoken) account.accesstoken = accesstoken;
-    const loginBuffer = String(source.loginBuffer || '').trim();
-    if (loginBuffer) account.loginBuffer = loginBuffer;
+    // 落盘是密文，这里解密；单条解密失败只清空该字段，不能让整表读不出来。
+    let decryptFailed = false;
+    for (const field of SECRET_FIELDS) {
+        const decrypted = cipher.decryptField(source[field], account.id, field);
+        if (!decrypted.ok) { decryptFailed = true; continue; }
+        if (decrypted.value) (account as any)[field] = decrypted.value;
+    }
+    if (decryptFailed) account.credentialDecryptError = true;
     for (const key of ['expires_in', 'expires_at', 'wxCredentialRefreshedAt', 'wxCredentialLastAttemptAt'] as const) {
         const value = Number(source[key]);
         if (Number.isFinite(value) && value > 0) account[key] = value;
@@ -98,7 +151,7 @@ function addOrUpdateAccount(acc: Partial<Account> & { avatarUrl?: string }): Acc
     let touchedAccountId = '';
     const source: any = acc || {};
     const cleanAccount: any = {};
-    for (const key of ['id', 'name', 'code', 'platform', 'uin', 'qq', 'avatar', 'avatarUrl', 'nick', 'wxid', ...CREDENTIAL_KEYS]) {
+    for (const key of ['id', 'tenantId', 'name', 'code', 'platform', 'uin', 'qq', 'avatar', 'avatarUrl', 'nick', 'wxid', ...CREDENTIAL_KEYS]) {
         if (source[key] !== undefined) cleanAccount[key] = source[key];
     }
     acc = cleanAccount;
@@ -126,6 +179,7 @@ function addOrUpdateAccount(acc: Partial<Account> & { avatarUrl?: string }): Acc
             if (acc[key] !== undefined) created[key] = acc[key];
         }
         if (acc.wxid !== undefined) created.wxid = acc.wxid;
+        if (acc.tenantId !== undefined) created.tenantId = String(acc.tenantId);
         data.accounts.push(created);
     }
     if (touchedAccountId) {
@@ -147,6 +201,20 @@ function deleteAccount(id: unknown): AccountsData {
     return data;
 }
 
+/** 平台把账号从一个租户转移到另一个租户（账号目录不变，只改归属）。 */
+function reassignTenant(ids: string[], tenantId: string): AccountsData {
+    const data = getAccounts();
+    const targets = new Set((Array.isArray(ids) ? ids : []).map(id => String(id)));
+    if (targets.size === 0) return data;
+    data.accounts = data.accounts.map(account => (
+        targets.has(String(account.id))
+            ? { ...account, tenantId: String(tenantId), updatedAt: Date.now() }
+            : account
+    ));
+    saveAccounts(data);
+    return data;
+}
+
 module.exports = {
     loadAccounts,
     saveAccounts,
@@ -154,4 +222,5 @@ module.exports = {
     normalizeAccountsData,
     addOrUpdateAccount,
     deleteAccount,
+    reassignTenant,
 };

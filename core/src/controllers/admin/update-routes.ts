@@ -12,7 +12,7 @@ export {};
  */
 const fs = require('node:fs');
 const { getDataFile, ensureDataDir } = require('../../config/runtime-paths');
-const { createAuthRequired } = require('./middleware');
+const { createAuthRequired, requirePlatformAdmin } = require('./middleware');
 
 const STATUS_FILE: string = getDataFile('update-status.json');
 const REQUEST_FILE: string = getDataFile('update-request.json');
@@ -42,7 +42,7 @@ function mountUpdateRoutes(app: Application, ctx: AdminContext): void {
         res.json({ ok: true, data: { ...status, requestPending: !!requested } });
     });
 
-    app.post('/api/update/check', (_req: Request, res: Response) => {
+    app.post('/api/update/check', requirePlatformAdmin, (_req: Request, res: Response) => {
         try {
             ensureDataDir();
             fs.writeFileSync(CHECK_FILE, String(Date.now()));
@@ -52,7 +52,7 @@ function mountUpdateRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
-    app.post('/api/update/apply', (_req: Request, res: Response) => {
+    app.post('/api/update/apply', requirePlatformAdmin, (_req: Request, res: Response) => {
         try {
             writeJson(REQUEST_FILE, { requestedAt: Date.now() });
             res.json({ ok: true });

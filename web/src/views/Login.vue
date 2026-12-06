@@ -6,13 +6,15 @@ import api from '@/api'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import { useAppStore } from '@/stores/app'
+import { resetSessionState } from '@/stores/session'
 
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
 const tokenRef = useStorage('admin_token', '')
 
-const username = ref('admin')
+// 统一登录页：平台管理员与租户共用，不预填任何账号。
+const username = ref('')
 const password = ref('')
 const submitting = ref(false)
 const errorMessage = ref('')
@@ -32,7 +34,7 @@ const blockedText = computed(() => {
     return `${Math.ceil(seconds / 60)} 分钟`
   return `${seconds} 秒`
 })
-const canSubmit = computed(() => !submitting.value && blockedRemaining.value <= 0 && !!password.value)
+const canSubmit = computed(() => !submitting.value && blockedRemaining.value <= 0 && !!username.value.trim() && !!password.value)
 
 const showPasswordForm = ref(false)
 const newPassword = ref('')
@@ -62,6 +64,8 @@ async function submit() {
     if (!data?.ok || !data?.data?.token)
       throw Object.assign(new Error(String(data?.error || '登录失败')), { response: { data } })
     tokenRef.value = data.data.token
+    // 换号登录时，上一个会话留在内存里的账号/状态必须丢掉，否则会短暂显示别人的数据。
+    resetSessionState()
     showPasswordForm.value = data.data.mustChangePassword === true
     if (!showPasswordForm.value)
       await goHome()
@@ -132,7 +136,7 @@ onBeforeUnmount(() => clearInterval(countdown))
             v-model="username"
             label="用户名"
             autocomplete="username"
-            placeholder="admin"
+            placeholder="请输入用户名"
             :disabled="submitting"
           />
           <BaseInput

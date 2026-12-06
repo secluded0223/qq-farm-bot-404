@@ -10,8 +10,11 @@ export {};
 
 export interface AdminTokenStore {
     has: (token: unknown) => boolean;
-    add: (token: unknown) => void;
+    getRecord: (token: unknown) => { role: 'admin' | 'tenant'; username: string; tenantId?: string } | null;
+    add: (token: unknown, identity: { role: 'admin' | 'tenant'; username: string; tenantId?: string }) => void;
     delete: (token: unknown) => void;
+    deleteByTenant: (tenantId: unknown) => number;
+    deleteByUsername: (username: unknown) => number;
     clear: () => void;
     count?: () => number;
 }
