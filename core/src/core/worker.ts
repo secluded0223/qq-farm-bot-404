@@ -1355,6 +1355,57 @@ async function handleApiCall(msg: any): Promise<void> {
                 case 'getSchedulers':
                     result = getSchedulerRegistrySnapshot();
                     break;
+                case 'getCloseFriendOverview':
+                    result = await require('../services/close-friend').getCloseFriendOverview({ force: args[0] === true });
+                    break;
+                case 'applyCloseFriend':
+                    result = await require('../services/close-friend').applyCloseFriend(args[0], args[1]);
+                    break;
+                case 'acceptCloseFriend':
+                    result = await require('../services/close-friend').acceptCloseFriend(args[0]);
+                    break;
+                case 'rejectCloseFriend':
+                    result = await require('../services/close-friend').rejectCloseFriend(args[0]);
+                    break;
+                case 'dissolveCloseFriend':
+                    result = await require('../services/close-friend').dissolveCloseFriend(args[0]);
+                    break;
+                case 'setCloseFriendRemark':
+                    result = await require('../services/close-friend').setCloseFriendRemark(args[0], args[1]);
+                    break;
+                case 'claimCloseFriendReward':
+                    result = await require('../services/close-friend').claimCloseFriendReward(args[0], args[1]);
+                    break;
+                case 'markCloseFriendInteractionsViewed':
+                    result = await require('../services/close-friend').markInteractionsViewed(args[0]);
+                    break;
+                case 'markCloseFriendApplicationsViewed':
+                    result = await require('../services/close-friend').markApplicationsViewed(args[0]);
+                    break;
+                case 'useSelfFarmPlacementItem':
+                    result = await require('../services/friend-interaction-items').useSelfFarmPlacementItem(args[0], args[1] === true, args[2] || {});
+                    break;
+                case 'cleanOwnFarmPlacementItems':
+                    result = await require('../services/friend-interaction-items').cleanOwnFarmPlacementItems(args[0]);
+                    break;
+                case 'importYishuHuanfuShareKey':
+                    result = await require('../services/activity-center').importYishuHuanfuShareKey(args[0], args[1]);
+                    break;
+                case 'forgetYishuHuanfuShareKey':
+                    result = await require('../services/activity-center').forgetYishuHuanfuShareKey(args[0]);
+                    break;
+                case 'redeemGiftCode':
+                    result = await require('../services/giftcode').redeemGiftCode(args[0]);
+                    break;
+                case 'getRareShop':
+                    result = await require('../services/commerce').getRareShop();
+                    break;
+                case 'refreshRareShop':
+                    result = await require('../services/commerce').refreshRareShop();
+                    break;
+                case 'purchaseRareShop':
+                    result = await require('../services/commerce').purchaseRareShop(args[0], args[1], args[2]);
+                    break;
                 default:
                     error = 'Unknown method';
                 }

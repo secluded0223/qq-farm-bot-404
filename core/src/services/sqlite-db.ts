@@ -15,8 +15,21 @@ export {};
  */
 
 const Database = require('better-sqlite3');
+const fs = require('node:fs');
+const path = require('node:path');
 const { ensureDataDir, getDataFile } = require('../config/runtime-paths');
 const { importLegacy } = require('./sqlite-import');
+
+/**
+ * pkg 打包后原生模块（better-sqlite3 的 .node）无法从虚拟快照加载，必须从磁盘真实路径加载。
+ * 打包时通过 tools/copy-native-binding.cjs 把 better_sqlite3.node 放到 exe 同级目录，
+ * 这里显式作为 nativeBinding 传给 better-sqlite3。
+ */
+function resolveNativeBinding(): string | undefined {
+    if (!(process as any).pkg) return undefined;
+    const candidate = path.join(path.dirname(process.execPath), 'better_sqlite3.node');
+    return fs.existsSync(candidate) ? candidate : undefined;
+}
 
 const DB_FILE: string = getDataFile('app.db');
 /** 表结构版本；以后加表/加列时递增，在 migrate 里按版本补。 */
@@ -152,7 +165,8 @@ function writeMetaWith(conn: any, key: string, value: string): void {
 function getDb(): any {
     if (connection) return connection;
     ensureDataDir();
-    const conn = new Database(DB_FILE);
+    const nativeBinding = resolveNativeBinding();
+    const conn = nativeBinding ? new Database(DB_FILE, { nativeBinding }) : new Database(DB_FILE);
     conn.pragma('journal_mode = WAL');
     // NORMAL 在 WAL 下已经能保证「进程崩溃不丢已提交事务」，只在断电时可能回滚最后几笔，
     // 对本地单机服务是合适的性价比。

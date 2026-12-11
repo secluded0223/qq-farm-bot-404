@@ -7,7 +7,6 @@ import ExpiryBanner from '@/components/ExpiryBanner.vue'
 import MysteryMerchantBanner from '@/components/shop/MysteryMerchantBanner.vue'
 import Sidebar from '@/components/Sidebar.vue'
 import TopAccountMenu from '@/components/TopAccountMenu.vue'
-import SceneSwitch from '@/components/ui/SceneSwitch.vue'
 import { menuRoutes } from '@/router/menu'
 import { useAccountStore } from '@/stores/account'
 import { useAppStore } from '@/stores/app'
@@ -103,7 +102,6 @@ onUnmounted(() => {
         </div>
 
         <div class="flex shrink-0 items-center gap-1">
-          <SceneSwitch />
           <TopAccountMenu />
         </div>
       </header>

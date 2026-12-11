@@ -17,11 +17,37 @@ export {};
  *     本地拦掉只会让用户以为功能坏了。
  */
 
+const fs = require('node:fs');
 const { createAuthRequired, getAccId, getAccountList, handleApiError } = require('./middleware');
 const { requireOwnedAccountId } = require('../../services/account-ownership');
+const { getDataFile } = require('../../config/runtime-paths');
 
 const MAX_ACCOUNTS_PER_REQUEST = 20;
 const ACCOUNT_GAP_MS = 400;
+// 批量内置码对同一账号连续兑换，服务端有频率限制（400ms 会报「操作过于频繁」），
+// 这里每次兑换间隔 1 秒，避免被判频繁；手动单码兑换仍用 ACCOUNT_GAP_MS。
+const BUILTIN_CLAIM_GAP_MS = 1000;
+const BUILTIN_CODES_FILE = 'builtin-giftcodes.json';
+const MAX_BUILTIN_CODES = 50;
+
+/**
+ * 读取内置口令清单：每次请求实时读文件，改 JSON 后前端刷新即可生效，无需重启。
+ * 文件缺失或格式异常时返回空清单，不影响手动兑换。
+ */
+function readBuiltinCodes(): string[] {
+    try {
+        const file = getDataFile(BUILTIN_CODES_FILE);
+        if (!fs.existsSync(file)) return [];
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const list = Array.isArray(parsed?.codes) ? parsed.codes : [];
+        const codes: string[] = list
+            .map((item: unknown) => String(item ?? '').trim())
+            .filter((item: string) => item.length > 0);
+        return Array.from(new Set<string>(codes)).slice(0, MAX_BUILTIN_CODES);
+    } catch {
+        return [];
+    }
+}
 
 function sleep(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -105,6 +131,88 @@ function mountGiftCodeRoutes(app: Application, ctx: AdminContext): void {
                 message: successCount === results.length
                     ? `${successCount} 个账号兑换成功`
                     : `成功 ${successCount} 个，失败 ${results.length - successCount} 个${unknownCount ? `（其中 ${unknownCount} 个结果未知）` : ''}`,
+            });
+        } catch (error: any) {
+            handleApiError(res, error);
+        }
+    });
+
+    /**
+     * GET /api/giftcode/builtin
+     * 返回内置口令清单（显示名即口令本身）。无鉴权数据，沿用登录校验即可。
+     */
+    app.get('/api/giftcode/builtin', authRequired, (_req: Request, res: Response) => {
+        res.json({ ok: true, data: { codes: readBuiltinCodes() } });
+    });
+
+    /**
+     * POST /api/giftcode/redeem-batch
+     * body: { codes: string[], accountIds?: string[] }
+     * 按「码 → 账号」顺序串行兑换：每个码都对全部选中账号兑一遍，
+     * 码与码、账号与账号之间留间隔，避免服务端频率判定。
+     */
+    app.post('/api/giftcode/redeem-batch', authRequired, async (req: Request, res: Response) => {
+        try {
+            const allowed = new Set(readBuiltinCodes());
+            const requestedCodes: string[] = Array.isArray(req.body?.codes)
+                ? req.body.codes.map((item: unknown) => String(item ?? '').trim()).filter(Boolean)
+                : [];
+            const codes = Array.from(new Set<string>(requestedCodes)).filter(code => allowed.has(code)).slice(0, MAX_BUILTIN_CODES);
+            if (codes.length === 0) return res.status(400).json({ ok: false, error: '没有可兑换的内置口令' });
+
+            const requestedIds = normalizeAccountIds(req.body?.accountIds, getAccId(ctx, req));
+            if (requestedIds.length === 0) return res.status(400).json({ ok: false, error: '请选择要兑换的账号' });
+            const identity = (req as any).identity;
+            const accounts = getAccountList(ctx);
+            const accountIds = requestedIds.map(id => requireOwnedAccountId(identity, id, accounts));
+            if (accountIds.length > MAX_ACCOUNTS_PER_REQUEST) {
+                return res.status(400).json({ ok: false, error: `一次最多兑换 ${MAX_ACCOUNTS_PER_REQUEST} 个账号` });
+            }
+
+            const results: any[] = [];
+            const total = codes.length * accountIds.length;
+            let done = 0;
+            outer:
+            for (const code of codes) {
+                for (const accountId of accountIds) {
+                    try {
+                        const data = await ctx.provider.redeemGiftCode(accountId, code);
+                        results.push({
+                            code,
+                            accountId,
+                            ok: true,
+                            items: data.items || [],
+                            message: data.message || '兑换成功',
+                        });
+                    } catch (error: any) {
+                        const message = String(error?.message || '兑换失败');
+                        results.push({
+                            code,
+                            accountId,
+                            ok: false,
+                            serverCode: Number(error?.serverCode) || 0,
+                            outcomeUnknown: Boolean(error?.outcomeUnknown),
+                            message: message.replace(/^[^\s]*错误:\s*code=\d+\s*/, '') || '兑换失败',
+                        });
+                    }
+                    done += 1;
+                    if (done < total) await sleep(BUILTIN_CLAIM_GAP_MS);
+                    if ((req as any).aborted) break outer;
+                }
+            }
+
+            const successCount = results.filter(item => item.ok).length;
+            const unknownCount = results.filter(item => !item.ok && item.outcomeUnknown).length;
+            res.json({
+                ok: true,
+                data: {
+                    total: results.length,
+                    successCount,
+                    failedCount: results.length - successCount,
+                    unknownCount,
+                    results,
+                },
+                message: `共 ${results.length} 次兑换：成功 ${successCount} 次，失败 ${results.length - successCount} 次${unknownCount ? `（其中 ${unknownCount} 次结果未知）` : ''}`,
             });
         } catch (error: any) {
             handleApiError(res, error);

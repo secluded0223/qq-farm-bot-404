@@ -16,7 +16,7 @@
     "build:ts": "tsc && tsc -p tsconfig.client.json && node ../tools/record-build.cjs",
     "typecheck": "tsc --noEmit",
     "build:release": "tsc && tsc -p tsconfig.client.json && pkg . --no-bytecode --targets node18-win-x64,node18-linux-x64,node18-macos-x64,node18-macos-arm64 --out-path dist/bin",
-    "build:win": "tsc && tsc -p tsconfig.client.json && pkg . --no-bytecode --targets node18-win-x64 --out-path dist/bin",
+    "build:win": "tsc && tsc -p tsconfig.client.json && pkg . --no-bytecode --targets node22-win-x64 --out-path dist/bin && node ../tools/copy-native-binding.cjs win32-x64",
     "build:linux": "tsc && tsc -p tsconfig.client.json && pkg . --no-bytecode --targets node18-linux-x64 --out-path dist/bin",
     "build:mac": "tsc && tsc -p tsconfig.client.json && pkg . --no-bytecode --targets node18-macos-x64,node18-macos-arm64 --out-path dist/bin",
     "lint": "eslint . --fix",
@@ -42,8 +42,8 @@
     "@types/express": "^5.0.6",
     "@types/node": "^24.10.1",
     "@types/ws": "^8.18.1",
+    "@yao-pkg/pkg": "^6.26.3",
     "eslint": "^9.39.1",
-    "pkg": "^5.8.1",
     "tsx": "^4.21.0",
     "typescript": "~5.9.3"
   },

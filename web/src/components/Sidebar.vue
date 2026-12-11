@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/api'
 
+import SidebarSceneSwitch from '@/components/SidebarSceneSwitch.vue'
 import UpdateModal from '@/components/UpdateModal.vue'
 import { menuRoutes } from '@/router/menu'
 import { useAccountStore } from '@/stores/account'
@@ -292,6 +293,9 @@ async function handleLogout() {
 
     <!-- 渐变分隔线 -->
     <div class="mx-2 mb-3 h-px flex-none" style="background: linear-gradient(90deg, color-mix(in srgb, var(--theme-primary) 45%, transparent), transparent);" />
+
+    <!-- 场景切换：农场 / 牧场。放在「概览」之上，切换后整站菜单与标题一起换 -->
+    <SidebarSceneSwitch />
 
     <!-- Navigation -->
     <nav class="custom-scrollbar flex-1 overflow-y-auto px-1 py-1 space-y-1">
