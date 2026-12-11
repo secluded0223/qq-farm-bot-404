@@ -24,9 +24,9 @@ const { getDataFile } = require('../../config/runtime-paths');
 
 const MAX_ACCOUNTS_PER_REQUEST = 20;
 const ACCOUNT_GAP_MS = 400;
-// 批量内置码对同一账号连续兑换，服务端有频率限制（400ms 会报「操作过于频繁」），
-// 这里每次兑换间隔 1 秒，避免被判频繁；手动单码兑换仍用 ACCOUNT_GAP_MS。
-const BUILTIN_CLAIM_GAP_MS = 1000;
+// 批量内置码对同一账号连续兑换，服务端有频率限制（400ms/1s 都会报「操作过于频繁」），
+// 这里每次兑换间隔 3 秒，避免被判频繁；手动单码兑换仍用 ACCOUNT_GAP_MS。
+const BUILTIN_CLAIM_GAP_MS = 3000;
 const BUILTIN_CODES_FILE = 'builtin-giftcodes.json';
 const MAX_BUILTIN_CODES = 50;
 
