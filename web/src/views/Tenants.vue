@@ -206,26 +206,41 @@ async function toggleStatus(row: TenantRow) {
 }
 
 // ---- 重置密码 ----
+// 固定重置成平台临时密码，管理员不用自己想强密码；强度要求交给「下次登录强制改密」。
+// 密码值由后端下发，避免前后端各写一份对不上。
 const passwordModal = ref(false)
 const passwordTarget = ref<TenantRow | null>(null)
-const newPassword = ref('')
 const passwordSaving = ref(false)
+const defaultPassword = ref('123456')
+
+async function loadDefaultPassword() {
+  try {
+    const { data } = await api.get('/api/tenants/defaults')
+    if (data?.ok && data.data?.defaultPassword)
+      defaultPassword.value = String(data.data.defaultPassword)
+  }
+  catch {
+    // 拿不到就沿用兜底值，不影响重置本身
+  }
+}
 
 function openPassword(row: TenantRow) {
   passwordTarget.value = row
-  newPassword.value = ''
   passwordModal.value = true
+  void loadDefaultPassword()
 }
 
 async function submitPassword() {
-  if (!passwordTarget.value || !newPassword.value)
+  if (!passwordTarget.value)
     return
   passwordSaving.value = true
   try {
-    const { data } = await api.post(`/api/tenants/${passwordTarget.value.id}/password`, { password: newPassword.value })
+    const { data } = await api.post(`/api/tenants/${passwordTarget.value.id}/password`)
     if (!data?.ok)
       throw new Error(data?.error || '重置失败')
-    toast.success('密码已重置，该用户的登录状态已全部失效')
+    if (data.data?.password)
+      defaultPassword.value = String(data.data.password)
+    toast.success(`密码已重置为 ${defaultPassword.value}，该用户的登录状态已全部失效`)
     passwordModal.value = false
   }
   catch (error: any) {
@@ -456,22 +471,15 @@ onMounted(async () => {
             重置登录密码
           </h3>
           <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            重置后「{{ passwordTarget?.name }}」的所有登录状态会立即失效，下次登录需使用新密码。
+            将「{{ passwordTarget?.name }}」的密码重置为
+            <code class="rounded bg-gray-200/70 px-1 py-0.5 text-gray-800 font-mono dark:bg-gray-700 dark:text-gray-200">{{ defaultPassword }}</code>，
+            该用户的所有登录状态会立即失效，且下次登录必须修改密码。
           </p>
-          <div class="mt-3">
-            <BaseInput
-              v-model="newPassword"
-              type="password"
-              label="新密码"
-              autocomplete="new-password"
-              hint="至少 6 位，且包含大小写字母、数字、符号中的至少两种"
-            />
-          </div>
           <div class="mt-4 flex justify-end gap-2">
             <BaseButton variant="ghost" size="sm" @click="passwordModal = false">
               取消
             </BaseButton>
-            <BaseButton variant="primary" size="sm" :loading="passwordSaving" :disabled="!newPassword" @click="submitPassword">
+            <BaseButton variant="primary" size="sm" :loading="passwordSaving" @click="submitPassword">
               确认重置
             </BaseButton>
           </div>

@@ -12,6 +12,7 @@ export {};
 const tenantsStore = require('../../models/store/tenants');
 const plansStore = require('../../models/store/plans');
 const { getAccountList, handleApiError, requirePlatformAdmin } = require('./middleware');
+const { clearTenantLoginLock } = require('./auth-routes');
 const { countTenantAccounts } = require('../../services/account-ownership');
 const { assertCanAddAccount } = require('../../services/tenant-quota');
 
@@ -263,20 +264,34 @@ function mountTenantRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
+    /**
+     * 一键重置密码：固定重置成平台临时密码，管理员不用自己想一个强密码。
+     *
+     * 和新建用户保持同一套语义：临时密码不满足强度规则，强度要求交给
+     * 「下次登录强制改密」。三件事必须一起做，少一件这个功能就是半残的：
+     *   1. 吊销该租户全部令牌 + 断 socket —— 旧会话立刻失效
+     *   2. 清掉登录失败计数 —— 否则用户正处在 15 分钟锁定里，新密码照样登不进来
+     *   3. 置 mustChangePassword —— 用户下次登录被强制改成自己的密码
+     */
     app.post('/api/tenants/:id/password', (req: Request, res: Response) => {
         try {
-            const body = (req.body && typeof req.body === 'object') ? req.body : {};
-            if (!body.password) return res.status(400).json({ ok: false, error: '请提供新密码' });
-            const tenant = tenantsStore.updateTenant(req.params.id, { password: String(body.password) });
-            // 重置密码后旧会话必须全部失效。
+            const tenant = tenantsStore.resetTenantPassword(req.params.id);
             ctx.tokens.deleteByTenant(tenant.id);
             try {
                 require('./socket').disconnectTenantSockets(ctx, tenant.id);
             }
             catch {
-                // ignore
+                // socket 未初始化时忽略
             }
-            res.json({ ok: true, data: { id: tenant.id, username: tenant.username } });
+            clearTenantLoginLock(tenant.username);
+            res.json({
+                ok: true,
+                data: {
+                    id: tenant.id,
+                    username: tenant.username,
+                    password: tenantsStore.DEFAULT_TENANT_PASSWORD,
+                },
+            });
         }
         catch (e: any) {
             handleApiError(res, e);

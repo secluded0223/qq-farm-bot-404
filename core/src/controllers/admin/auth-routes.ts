@@ -51,6 +51,17 @@ function recordTenantFailure(username: string): { locked: boolean; remainingAtte
     return { locked: false, remainingAttempts: TENANT_MAX_ATTEMPTS - record.count };
 }
 
+/**
+ * 清掉某个用户名的登录失败计数。
+ *
+ * 管理员重置密码后必须调用：重置的目的是「让用户能重新进来」，
+ * 但如果他之前连错 5 次正处在 15 分钟锁定里，新密码一样用不了。
+ */
+function clearTenantLoginLock(username: unknown): void {
+    const key = String(username || '').trim().toLowerCase();
+    if (key) tenantAttempts.delete(key);
+}
+
 function tenantAccountCount(tenantId: string): number {
     try {
         const data = require('../../models/store').getAccounts();
@@ -322,4 +333,4 @@ function mountAuthRoutes(app: Application, ctx: AdminContext): void {
     });
 }
 
-module.exports = { mountAuthRoutes, tenantView };
+module.exports = { mountAuthRoutes, tenantView, clearTenantLoginLock };

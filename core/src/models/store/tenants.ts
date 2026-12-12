@@ -302,6 +302,29 @@ function updateTenant(id: unknown, patch: UpdateTenantInput): PublicTenant {
     return publicTenant(next);
 }
 
+/**
+ * 把密码重置成平台临时密码，并标记首次登录必须改。
+ *
+ * 和建号时同一个道理：临时密码本身不满足强度规则（纯数字且在弱口令黑名单），
+ * 所以这里走 security.hashPassword 直接落库，不套 hashNewPassword 的校验。
+ * 强度要求落在「用户下次登录强制改密」那一步，由 /api/user/change-password 把关。
+ */
+function resetTenantPassword(id: unknown): PublicTenant {
+    const key = String(id || '').trim();
+    const data = currentData();
+    const index = data.tenants.findIndex(tenant => tenant.id === key);
+    if (index < 0) throw configError('用户不存在', 'NOT_FOUND');
+
+    const next: Tenant = { ...data.tenants[index] };
+    next.passwordHash = security.hashPassword(DEFAULT_TENANT_PASSWORD);
+    next.mustChangePassword = true;
+    next.updatedAt = Date.now();
+
+    data.tenants[index] = next;
+    saveTenants(data);
+    return publicTenant(next);
+}
+
 /** 是否已订阅：有套餐且配额大于 0 才算能用。 */
 function isSubscribed(tenant: Tenant | null | undefined): boolean {
     if (!tenant) return false;
@@ -343,6 +366,7 @@ module.exports = {
     publicTenant,
     createTenant,
     updateTenant,
+    resetTenantPassword,
     isSubscribed,
     countTenantsByPlan,
     isOverQuota,
