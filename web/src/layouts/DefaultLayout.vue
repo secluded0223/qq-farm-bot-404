@@ -35,8 +35,16 @@ const availablePaths = computed(() => new Set(
     .map(item => item.path ? `/${item.path}` : '/'),
 ))
 
+// 不在菜单里、但确实属于本布局的页面（用户详情等）。
+// 不登记的话会被下面的兜底跳转踢回个人页。
+const EXTRA_PATHS = [/^\/tenants\/[^/]+$/]
+
+function isKnownPath(path: string) {
+  return availablePaths.value.has(path) || EXTRA_PATHS.some(pattern => pattern.test(path))
+}
+
 watch([() => router.currentRoute.value.path, scene] as const, ([path]) => {
-  if (!availablePaths.value.has(path))
+  if (!isKnownPath(path))
     router.replace('/personal')
 }, { immediate: true })
 

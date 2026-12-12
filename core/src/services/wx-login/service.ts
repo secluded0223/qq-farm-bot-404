@@ -25,6 +25,15 @@ export interface WxLoginSession {
     accesstoken?: string;
     expires_in?: number;
     expires_at?: number;
+    /** confirm 成功后的结果缓存，保证同一授权 code 只换取一次。 */
+    confirmed?: {
+        openid: string;
+        loginBuffer: string;
+        refreshtoken: string;
+        accesstoken: string;
+        expires_in?: number;
+        expires_at?: number;
+    };
 }
 
 /** 微信续期后的滚动凭证；续期失败时也会随错误一起带出，供调用方落盘。 */
@@ -266,6 +275,8 @@ export class WxLoginService {
         if (errcode === '405') {
             const code = /wx_code\s*=\s*'([^']+)'/.exec(body)?.[1];
             if (!code) throw new Error('WeChat authorization response did not include a code');
+            // 诊断：扫码成功但换取登录态被拒时，需要确认拿到的 code 是否被截断/取错。
+            console.log('[wx-login] poll 405 raw:', body.replace(/\s+/g, ' ').slice(0, 260), '| codeLen=', code.length, 'codeHead=', code.slice(0, 6));
             session.oauthCode = code;
             return 'authorized';
         }
@@ -281,9 +292,17 @@ export class WxLoginService {
         expires_at?: number;
     }> {
         if (!session.oauthCode) throw new Error('Waiting for scan authorization');
+        // 授权 code 只能用一次：重复调用直接复用上次结果，
+        // 否则第二次换取会被腾讯判为无授权（HTTP 403 RC_NO_AUTH_ERR）。
+        if (session.confirmed) return session.confirmed;
         const params = new URLSearchParams({ login_type: 'WX', code: session.oauthCode, state: 'web' });
         const callback = await request(`${CALLBACK_URL}?${params}`, session.cookies);
-        if (callback.status < 200 || callback.status >= 400) throw new Error(`WeChat authorization callback failed (HTTP ${callback.status})`);
+        if (callback.status < 200 || callback.status >= 400) {
+            // 诊断：把腾讯返回的原始报文带进错误里，前端红字就能看到真实原因。
+            const detail = callback.body.toString('utf8').replace(/\s+/g, ' ').slice(0, 200);
+            console.log('[wx-login] callback fail', callback.status, '| codeLen=', String(session.oauthCode).length, 'codeHead=', String(session.oauthCode).slice(0, 6), '| body=', detail);
+            throw new Error(`WeChat authorization callback failed (HTTP ${callback.status})${detail ? `：${detail}` : ''}`);
+        }
         const nickname = extractNickname(callback.body);
         const openid = requiredCookie(session.cookies, 'openid');
         const accessToken = requiredCookie(session.cookies, 'accesstoken');
@@ -328,7 +347,9 @@ export class WxLoginService {
         session.accesstoken = accessToken;
         session.expires_in = expiry.expires_in;
         session.expires_at = expiry.expires_at;
-        return { openid, loginBuffer, refreshtoken: refreshToken, accesstoken: accessToken, ...expiry };
+        const result = { openid, loginBuffer, refreshtoken: refreshToken, accesstoken: accessToken, ...expiry };
+        session.confirmed = result;
+        return result;
     }
 
     /**

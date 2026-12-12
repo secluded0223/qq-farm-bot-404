@@ -21,6 +21,47 @@ function accountsOf(ctx: AdminContext, tenantId: string): any[] {
     );
 }
 
+/**
+ * 牧场等级。
+ *
+ * 农场等级在登录回包 basic.level 里，worker 内存快照直接读得到；
+ * 牧场等级不存在快照里，只能进牧场场景问一次游戏服（背包 1102 是牧场经验）。
+ * 所以这里做了两件事：只对在线账号查、结果缓存 60 秒，
+ * 否则每刷一次详情页就要给每个在线账号打两轮 RPC。
+ */
+const RANCH_LEVEL_TTL_MS = 60_000;
+const RANCH_LEVEL_TIMEOUT_MS = 3000;
+const ranchLevelCache = new Map<string, { level: number; at: number }>();
+
+async function readRanchLevel(provider: any, accountId: string, connected: boolean): Promise<number | null> {
+    if (!connected || !accountId || typeof provider?.getRanchState !== 'function') return null;
+    const cached = ranchLevelCache.get(accountId);
+    if (cached && Date.now() - cached.at < RANCH_LEVEL_TTL_MS) return cached.level;
+    let timer: any;
+    try {
+        const state = await Promise.race([
+            provider.getRanchState(accountId, 'animals'),
+            new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error('RANCH_LEVEL_TIMEOUT')), RANCH_LEVEL_TIMEOUT_MS);
+                timer.unref?.();
+            }),
+        ]);
+        const level = Number((state as any)?.level) || 0;
+        if (level > 0) {
+            ranchLevelCache.set(accountId, { level, at: Date.now() });
+            return level;
+        }
+        return null;
+    }
+    catch {
+        // 超时或断线时退回上一次拿到的值，没有就显示「—」
+        return cached ? cached.level : null;
+    }
+    finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
 function tenantSummary(ctx: AdminContext, tenant: any): any {
     const accounts = getAccountList(ctx);
     // 只回公开字段：passwordHash 绝不能出接口，即使调用方传了原始记录也在这里剥掉。
@@ -83,25 +124,60 @@ function mountTenantRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
-    app.get('/api/tenants/:id', (req: Request, res: Response) => {
+    app.get('/api/tenants/:id', async (req: Request, res: Response) => {
         try {
             const tenant = tenantsStore.getTenant(req.params.id);
             if (!tenant) return res.status(404).json({ ok: false, error: '用户不存在' });
             const { publicTenant } = tenantsStore;
-            const summary = tenantSummary(ctx, publicTenant(tenant));            res.json({
-                ok: true,
-                data: {
-                    ...summary,
-                    accounts: accountsOf(ctx, tenant.id).map((account: any) => ({
-                        id: account.id,
-                        name: account.name,
-                        platform: account.platform,
-                        uin: account.uin,
-                        createdAt: account.createdAt,
-                        credentialDecryptError: account.credentialDecryptError === true,
-                    })),
-                },
-            });
+            const summary = tenantSummary(ctx, publicTenant(tenant));
+
+            // 农场等级 / 金币 / 经验来自 worker 内存快照，和大屏用的是同一条路径：
+            // 纯同步读取，不发网络请求，没连上的账号全是 0。
+            const canReadStatus = !!(ctx.provider && typeof ctx.provider.getStatus === 'function');
+            const accounts = await Promise.all(accountsOf(ctx, tenant.id).map(async (account: any) => {
+                const accountId = String(account.id || '');
+                let live: any = {};
+                let connected = false;
+                let expCurrent = 0;
+                let expNeeded = 0;
+                if (canReadStatus && accountId) {
+                    try {
+                        const status = ctx.provider.getStatus(accountId);
+                        live = (status && typeof status.status === 'object' && status.status) ? status.status : {};
+                        connected = !!(status && status.connection && status.connection.connected);
+                        // expProgress 是「当前等级内的经验」，status.exp 是总经验，
+                        // 进度条要用前者，否则等级越高条越满。
+                        expCurrent = Number(status?.expProgress?.current) || 0;
+                        expNeeded = Number(status?.expProgress?.needed) || 0;
+                    }
+                    catch {
+                        // 单个账号读状态失败不影响整个详情
+                    }
+                }
+                const farmLevel = Number(live.level) || 0;
+                const ranchLevel = await readRanchLevel(ctx.provider, accountId, connected);
+                return {
+                    id: accountId,
+                    name: account.name,
+                    platform: account.platform,
+                    uin: account.uin,
+                    createdAt: account.createdAt,
+                    credentialDecryptError: account.credentialDecryptError === true,
+                    running: account.running === true,
+                    nick: String(account.nick || live.name || ''),
+                    avatar: String(account.avatar || ''),
+                    connected,
+                    level: farmLevel,
+                    farmLevel,
+                    ranchLevel,
+                    gold: Number(live.gold) || 0,
+                    exp: Number(live.exp) || 0,
+                    expCurrent,
+                    expNeeded,
+                };
+            }));
+
+            res.json({ ok: true, data: { ...summary, accounts } });
         }
         catch (e: any) {
             handleApiError(res, e);

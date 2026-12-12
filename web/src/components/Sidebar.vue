@@ -26,6 +26,15 @@ const updateStore = useUpdateStore()
 const sceneStore = useSceneStore()
 const route = useRoute()
 const router = useRouter()
+
+/**
+ * 不在菜单里的子页面（如 /tenants/1 用户详情）归属到它的父菜单。
+ * router-link 的 active-class 只按路由记录匹配，子页面不会点亮父项，
+ * 侧边栏就会出现「一个都没选中」的状态。
+ */
+function isExtraActive(path: string) {
+  return path !== '/' && route.path.startsWith(`${path}/`)
+}
 const { currentAccount, currentAccountId } = storeToRefs(accountStore)
 const { status, realtimeConnected } = storeToRefs(statusStore)
 const { mysteryOffer, mysteryOfferAccountId } = storeToRefs(shopStore)
@@ -311,6 +320,7 @@ async function handleLogout() {
           :to="item.path"
           :active-class="item.path === '/' ? '' : 'router-link-active'"
           :exact-active-class="item.path === '/' ? 'router-link-active' : 'router-link-exact-active'"
+          :class="{ 'router-link-active': isExtraActive(item.path) }"
           class="nav-item group relative flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors duration-200"
         >
           <span class="nav-icon h-9 w-9 flex flex-none items-center justify-center rounded-lg text-[22px] transition-colors duration-200">

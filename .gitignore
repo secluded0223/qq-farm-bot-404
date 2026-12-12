@@ -27,6 +27,9 @@ web/stats.html
 # Runtime state: 凭据加密主密钥、管理员会话、写入锁，都是本机生成的本机数据
 runtime/
 
+# 数据库备份（本机快照，含用户凭据，不入库）
+backups/
+
 # Misc
 core/share.txt
 Update.log

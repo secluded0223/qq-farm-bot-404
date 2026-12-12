@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import api from '@/api'
 import TenantDrawer from '@/components/admin/TenantDrawer.vue'
 import TenantPlanBadge from '@/components/admin/TenantPlanBadge.vue'
@@ -11,8 +12,11 @@ import { useToastStore } from '@/stores/toast'
 /**
  * 用户管理（仅平台管理员）。
  *
- * 这里是控制面：新建、改套餐、重置密码、转移账号、停用。
+ * 这里是控制面：新建、改套餐、重置密码、停用。
  * 账号本身的增删仍在「设置 → 账号管理」里按用户身份操作。
+ *
+ * 停用与到期是两回事：停用会立刻吊销令牌、断 socket、停全部 worker，
+ * 用于违规/欠费这类需要马上掐断的场景；到期只是只读，宽限期结束才停 worker。
  */
 interface TenantRow {
   id: string
@@ -34,6 +38,7 @@ interface TenantRow {
 }
 
 const toast = useToastStore()
+const router = useRouter()
 
 const tenants = ref<TenantRow[]>([])
 const plans = ref<{ key: string, label: string, maxAccounts: number }[]>([])
@@ -45,6 +50,8 @@ const drawerOpen = ref(false)
 const drawerTenant = ref<any>(null)
 const drawerSaving = ref(false)
 const drawerError = ref('')
+
+// 详情走独立页面，列表这边只管跳转
 
 const statusOptions = [
   { label: '全部状态', value: '' },
@@ -156,6 +163,10 @@ function openEdit(row: TenantRow) {
   drawerOpen.value = true
 }
 
+function openDetail(row: TenantRow) {
+  router.push({ name: 'tenantDetail', params: { id: row.id } })
+}
+
 async function handleSubmit(payload: any) {
   drawerSaving.value = true
   drawerError.value = ''
@@ -225,77 +236,9 @@ async function submitPassword() {
   }
 }
 
-// ---- 转移账号 ----
-const transferModal = ref(false)
-const transferSource = ref<TenantRow | null>(null)
-const transferAccounts = ref<any[]>([])
-const transferSelected = ref<string[]>([])
-const transferTarget = ref('')
-const transferSaving = ref(false)
-const transferLoading = ref(false)
-
-const transferTargetOptions = computed(() => tenants.value
-  .filter(row => row.id !== transferSource.value?.id && row.status !== 'disabled')
-  .map(row => ({
-    label: `${row.name}（${planLabelMap.value[row.plan] || row.plan} · ${quotaText(row)}）`,
-    value: row.id,
-  })))
-
-async function openTransfer(row: TenantRow) {
-  transferSource.value = row
-  transferSelected.value = []
-  transferTarget.value = ''
-  transferAccounts.value = []
-  transferModal.value = true
-  transferLoading.value = true
-  try {
-    const { data } = await api.get(`/api/tenants/${row.id}`)
-    if (data?.ok)
-      transferAccounts.value = data.data.accounts || []
-  }
-  catch {
-    transferAccounts.value = []
-  }
-  finally {
-    transferLoading.value = false
-  }
-}
-
-function toggleTransferAccount(id: string) {
-  const index = transferSelected.value.indexOf(id)
-  if (index >= 0)
-    transferSelected.value.splice(index, 1)
-  else
-    transferSelected.value.push(id)
-}
-
-async function submitTransfer() {
-  if (!transferSource.value || !transferTarget.value || transferSelected.value.length === 0) {
-    toast.warning('请选择目标用户和要转移的账号')
-    return
-  }
-  transferSaving.value = true
-  try {
-    const { data } = await api.post(`/api/tenants/${transferSource.value.id}/transfer-accounts`, {
-      toTenantId: transferTarget.value,
-      accountIds: transferSelected.value,
-    })
-    if (!data?.ok)
-      throw new Error(data?.error || '转移失败')
-    toast.success(`已转移 ${data.data?.moved ?? transferSelected.value.length} 个账号`)
-    transferModal.value = false
-    await loadTenants()
-  }
-  catch (error: any) {
-    toast.error(String(error?.response?.data?.error || error?.message || '转移失败'))
-  }
-  finally {
-    transferSaving.value = false
-  }
-}
-
 // ---- 一键开通 / 手工补单 ----
 // 用户线下转账、或者管理员想先给人试用时用：选套餐直接开通，不经过支付回调。
+// 比编辑抽屉多的能力是「按套餐时长自动算到期日」和「续费顺延」，所以单独保留。
 const activateModal = ref(false)
 const activateTarget = ref<TenantRow | null>(null)
 const activatePlan = ref('')
@@ -452,6 +395,14 @@ onMounted(async () => {
             </td>
             <td class="px-4 py-3">
               <div class="flex flex-wrap items-center justify-end gap-1">
+                <button
+                  type="button"
+                  class="rounded px-2 py-1 text-xs font-medium hover:bg-gray-100 dark:hover:bg-gray-700"
+                  title="查看该用户的套餐、到期与名下游戏账号"
+                  @click="openDetail(row)"
+                >
+                  用户详情
+                </button>
                 <button type="button" class="rounded px-2 py-1 text-xs hover:bg-gray-100 dark:hover:bg-gray-700" @click="openEdit(row)">
                   编辑
                 </button>
@@ -465,15 +416,6 @@ onMounted(async () => {
                 </button>
                 <button type="button" class="rounded px-2 py-1 text-xs hover:bg-gray-100 dark:hover:bg-gray-700" @click="openPassword(row)">
                   重置密码
-                </button>
-                <button
-                  type="button"
-                  class="rounded px-2 py-1 text-xs disabled:cursor-not-allowed hover:bg-gray-100 disabled:opacity-40 dark:hover:bg-gray-700"
-                  :disabled="row.accountCount === 0"
-                  :title="row.accountCount === 0 ? '该用户下没有账号' : '把账号转给其他用户'"
-                  @click="openTransfer(row)"
-                >
-                  转移账号
                 </button>
                 <button
                   type="button"
@@ -565,60 +507,6 @@ onMounted(async () => {
             <BaseButton variant="primary" size="sm" :loading="activateSaving" :disabled="!activatePlan" @click="submitActivate">
               确认开通
             </BaseButton>
-          </div>
-        </div>
-      </div>
-    </Teleport>
-
-    <!-- 转移账号 -->
-    <Teleport to="body">
-      <div v-if="transferModal" class="fixed inset-0 z-[9999] flex items-center justify-center p-4">
-        <div class="absolute inset-0 bg-gray-950/45 backdrop-blur-sm" @click="transferModal = false" />
-        <div class="relative max-w-lg w-full border border-gray-200 rounded-xl bg-white p-5 shadow-2xl dark:border-gray-700 dark:bg-gray-900">
-          <h3 class="text-base text-gray-900 font-bold dark:text-gray-100">
-            转移账号
-          </h3>
-          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            把「{{ transferSource?.name }}」名下的账号转到另一个用户，账号数据不搬迁，只改归属。
-          </p>
-
-          <div class="mt-3 max-h-52 overflow-y-auto border border-gray-200 rounded-lg dark:border-gray-700">
-            <p v-if="transferLoading" class="px-3 py-6 text-center text-xs text-gray-500">
-              加载中…
-            </p>
-            <p v-else-if="!transferAccounts.length" class="px-3 py-6 text-center text-xs text-gray-500">
-              该用户下没有账号
-            </p>
-            <label
-              v-for="account in transferAccounts"
-              :key="account.id"
-              class="flex cursor-pointer items-center gap-2 border-b border-gray-100 px-3 py-2 text-sm last:border-0 dark:border-gray-700/60 hover:bg-gray-50 dark:hover:bg-gray-800/60"
-            >
-              <input
-                type="checkbox"
-                class="h-4 w-4 accent-[var(--theme-primary)]"
-                :checked="transferSelected.includes(String(account.id))"
-                @change="toggleTransferAccount(String(account.id))"
-              >
-              <span class="min-w-0 flex-1 truncate">{{ account.name || account.id }}</span>
-              <span class="shrink-0 text-xs text-gray-400 font-mono">{{ account.platform }}</span>
-            </label>
-          </div>
-
-          <div class="mt-3">
-            <BaseSelect v-model="transferTarget" label="目标用户" :options="transferTargetOptions" placeholder="请选择目标用户" />
-          </div>
-
-          <div class="mt-4 flex items-center justify-between">
-            <span class="text-xs text-gray-500 dark:text-gray-400">已选 {{ transferSelected.length }} 个</span>
-            <div class="flex gap-2">
-              <BaseButton variant="ghost" size="sm" @click="transferModal = false">
-                取消
-              </BaseButton>
-              <BaseButton variant="primary" size="sm" :loading="transferSaving" @click="submitTransfer">
-                确认转移
-              </BaseButton>
-            </div>
           </div>
         </div>
       </div>

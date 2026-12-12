@@ -10,9 +10,11 @@ NProgress.configure({ showSpinner: false })
 const adminToken = useStorage('admin_token', '')
 
 /** 菜单里标了 platformOnly 的路由名，租户直接输网址也进不去。 */
-const platformOnlyNames = new Set(
-  menuRoutes.filter(item => item.platformOnly).map(item => item.name),
-)
+const platformOnlyNames = new Set([
+  ...menuRoutes.filter(item => item.platformOnly).map(item => item.name),
+  // 用户详情不在菜单里（从用户列表点进去），但同样是平台级页面
+  'tenantDetail',
+])
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -27,13 +29,22 @@ const router = createRouter({
     {
       path: '/',
       component: () => import('@/layouts/DefaultLayout.vue'),
-      children: menuRoutes
-        .filter(route => route.name !== 'screen')
-        .map(route => ({
-          path: route.path,
-          name: route.name,
-          component: route.component,
-        })),
+      children: [
+        ...menuRoutes
+          .filter(route => route.name !== 'screen')
+          .map(route => ({
+            path: route.path,
+            name: route.name,
+            component: route.component,
+          })),
+        {
+          // 用户详情：从「用户」列表点进来，不在菜单里。
+          // 挂在 DefaultLayout 下，保留侧边栏和顶部栏。
+          path: '/tenants/:id',
+          name: 'tenantDetail',
+          component: () => import('@/views/TenantDetail.vue'),
+        },
+      ],
     },
     { path: '/login', name: 'login', component: () => import('@/views/Login.vue') },
     { path: '/admin', redirect: '/settings?tab=system' },
