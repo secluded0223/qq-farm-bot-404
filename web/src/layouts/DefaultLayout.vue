@@ -27,25 +27,30 @@ const brandTitle = computed(() => (scene.value === 'ranch'
 
 // 宠物和分析只有农场有，切到牧场场景后停在原路由会看到与场景对不上的页面，
 // 所以跟着菜单一起回到两个场景都有的个人页。
-const availablePaths = computed(() => new Set(
+//
+// 按路由名判断而不是路径字符串：路径要精确比对，`/activity` 与 `/activity/`
+// 会被当成两个页面，带斜杠的地址（旧链接、浏览器历史）一进来就被踢回个人页。
+// 路由名由 vue-router 归一化，斜杠、大小写都不会误伤。
+const availableNames = computed(() => new Set(
   menuRoutes
     .filter(item => !item.platformOnly || userStore.isPlatformAdmin)
     .filter(item => !item.tenantOnly || userStore.isTenant)
     .filter(item => !item.scenes || item.scenes.includes(scene.value))
-    .map(item => item.path ? `/${item.path}` : '/'),
+    .map(item => item.name),
 ))
 
 // 不在菜单里、但确实属于本布局的页面（用户详情等）。
 // 不登记的话会被下面的兜底跳转踢回个人页。
-const EXTRA_PATHS = [/^\/tenants\/[^/]+$/]
+const EXTRA_NAMES = new Set(['tenantDetail'])
 
-function isKnownPath(path: string) {
-  return availablePaths.value.has(path) || EXTRA_PATHS.some(pattern => pattern.test(path))
-}
-
-watch([() => router.currentRoute.value.path, scene] as const, ([path]) => {
-  if (!isKnownPath(path))
-    router.replace('/personal')
+watch([() => router.currentRoute.value.path, scene] as const, () => {
+  const name = router.currentRoute.value.name
+  // 没有名字的是还没落定的过渡态（catch-all 自己会 redirect 到 '/'），不插手。
+  if (typeof name !== 'string')
+    return
+  if (availableNames.value.has(name) || EXTRA_NAMES.has(name))
+    return
+  router.replace('/personal')
 }, { immediate: true })
 
 /**

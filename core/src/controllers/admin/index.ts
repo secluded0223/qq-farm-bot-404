@@ -129,7 +129,17 @@ function startAdminServer(dataProvider: any): void {
 
     const webDist = path.join(__dirname, '../../../../web/dist');
     if (fs.existsSync(webDist)) {
-        app.use(express.static(webDist));
+        // redirect: false 是必须的，不是可选优化。
+        //
+        // web/dist 里既有前端产物，也有活动素材目录（web/dist/activity/ 放的是
+        // 川蜀纪行、奶茶、萌宠日记的图片）。这些目录名和 SPA 路由同名时，
+        // express.static 默认会把 /activity 301 到 /activity/，浏览器地址栏一换，
+        // 前端路由就再也没机会渲染活动页——直接输网址或刷新都会掉回个人页。
+        //
+        // 关掉目录重定向后，serve-static 遇到目录且没有 index.html 会 next()，
+        // 落到下面的 SPA 兜底，/activity 才能正常返回 index.html。
+        // 静态资源请求带的都是具体文件路径，不受影响。
+        app.use(express.static(webDist, { redirect: false }));
     } else {
         adminLogger.warn('web build not found', { webDist });
         app.get('/', (_req: any, res: any) => res.send('web build not found. Please build the web project.'));
