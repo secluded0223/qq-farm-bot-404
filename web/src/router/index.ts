@@ -47,19 +47,24 @@ const router = createRouter({
       ],
     },
     { path: '/login', name: 'login', component: () => import('@/views/Login.vue') },
+    { path: '/register', name: 'register', component: () => import('@/views/Register.vue') },
     { path: '/admin', redirect: '/settings?tab=system' },
     { path: '/renewal', redirect: '/' },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
 
+/** 免登录页面：登录页和自助注册页。 */
+const PUBLIC_PAGE_NAMES = new Set(['login', 'register'])
+
 router.beforeEach(async (to) => {
   NProgress.start()
+  const pageName = String(to.name || '')
   // 上游后端只签发 x-admin-token，没有免密入口；未登录时统一去登录页并记住来路。
-  if (!adminToken.value && to.name !== 'login') {
+  if (!adminToken.value && !PUBLIC_PAGE_NAMES.has(pageName)) {
     return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
   }
-  if (adminToken.value && to.name === 'login')
+  if (adminToken.value && PUBLIC_PAGE_NAMES.has(pageName))
     return { path: '/' }
 
   if (adminToken.value) {

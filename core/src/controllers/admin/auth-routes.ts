@@ -236,6 +236,8 @@ function mountAuthRoutes(app: Application, ctx: AdminContext): void {
 
     app.use('/api', (req: Request, res: Response, next: any) => {
         if (req.path === '/login' || req.path === '/game-version') return next();
+        // 自助注册：用户还没有账号，当然也没有 token，必须免登录。
+        if (req.path === '/register') return next();
         // 支付平台的回调与浏览器跳回没有我们的 token，必须免登录：
         // 前者靠签名验真，后者只做跳转不做任何状态变更。
         if (req.path.startsWith('/pay/notify/') || req.path.startsWith('/pay/return/')) return next();
@@ -320,4 +322,4 @@ function mountAuthRoutes(app: Application, ctx: AdminContext): void {
     });
 }
 
-module.exports = { mountAuthRoutes };
+module.exports = { mountAuthRoutes, tenantView };

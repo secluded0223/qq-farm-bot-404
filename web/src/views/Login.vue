@@ -158,15 +158,24 @@ onBeforeUnmount(() => clearInterval(countdown))
           <BaseButton type="submit" :loading="submitting" :disabled="!canSubmit" block>
             登录
           </BaseButton>
-          <button
-            v-if="!showPasswordForm"
-            type="button"
-            class="text-sm"
-            :style="{ color: 'var(--theme-primary)' }"
-            @click="showPasswordForm = true; changeMessage = ''"
-          >
-            修改密码
-          </button>
+          <div v-if="!showPasswordForm" class="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              class="text-sm"
+              :style="{ color: 'var(--theme-primary)' }"
+              @click="showPasswordForm = true; changeMessage = ''"
+            >
+              修改密码
+            </button>
+            <button
+              type="button"
+              class="text-sm"
+              :style="{ color: 'var(--theme-primary)' }"
+              @click="router.replace('/register')"
+            >
+              注册新账号
+            </button>
+          </div>
         </form>
 
         <form v-if="showPasswordForm" class="mt-5 flex flex-col gap-4 border-t border-gray-100 pt-5 dark:border-gray-700" @submit.prevent="changePassword">

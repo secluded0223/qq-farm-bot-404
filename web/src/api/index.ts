@@ -46,7 +46,10 @@ api.interceptors.response.use((response) => {
     const payload = error.response.data || {}
     const errorType = String(payload.errorType || '')
     if (error.response.status === 401) {
-      if (!window.location.pathname.includes('/login')) {
+      // 登录页和注册页本来就是「没有 token」的状态：页面初始化会去拉 /api/settings
+      // 这类公开配置，401 是预期内的，不能据此把人踢走，否则注册页永远打不开。
+      const publicPath = ['/login', '/register'].some(path => window.location.pathname.startsWith(path))
+      if (!publicPath) {
         tokenRef.value = ''
         window.location.href = '/login'
         // 租户被停用也是 401，但原因是停用而不是会话过期，提示要说清楚。
