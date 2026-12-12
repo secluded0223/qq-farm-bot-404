@@ -25,9 +25,9 @@ test('商城页签接入稀有商店并复用现有工具栏', () => {
     assert.match(view, /tab === 'rare'/)
     assert.match(view, /<RareShopPanel \/>/)
     const toolbar = read('web/src/components/shop/ShopTabToolbar.vue')
-    assert.match(toolbar, /'rare'/)
-    assert.match(toolbar, /rare:/)
-    assert.match(toolbar, /value: 'rare'/)
+    // 页签结构从「以 value 为键的对象」改成了有序数组。稀有商店必须排进 defaultTabs，
+    // 否则工具栏上根本点不到这个页签——RareShopPanel 再好也进不去。
+    assert.match(toolbar, /\{ value: 'rare', label: '稀有商店' \}/)
 });
 
 test('商城 store 的稀有接口带账号隔离、价格漂移复核与购买上限', () => {

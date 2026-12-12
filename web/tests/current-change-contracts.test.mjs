@@ -15,10 +15,16 @@ test('离线设置最终文案、顺序与错误状态接线', () => {
   const settings = read('web/src/views/Settings.vue')
   assert.match(settings, /label:\s*'离线设置'/)
   assert.match(settings, /保存离线设置/)
-  assert.match(settings, /wxKickoutReloginError/)
+
+  // 「微信被踢自动连回」卡片已在 4d161a62 从设置页摘除：它和「账号续签与保活」重复，
+  // 且后端 wx-kickout-recovery 没启动，改了也不生效。这里锁的是「别再挂回来」，
+  // 而不是继续要求一条已经不存在的接线——后者会让测试永远红着，把真回归一起埋掉。
+  assert.doesNotMatch(settings, /WxKickoutReloginCard/)
+  assert.doesNotMatch(settings, /useWxKickoutRelogin/)
+  // 摘掉之后这件事由「账号续签与保活」承担，它必须在设置页里。
+  assert.match(settings, /<AccountKeepAliveCard/)
   const offline = settings.indexOf('<OfflineReminderCard')
-  const relogin = settings.indexOf('<WxKickoutReloginCard')
-  assert.ok(offline >= 0 && relogin > offline, 'WxKickoutReloginCard must be below OfflineReminderCard')
+  assert.ok(offline >= 0, '设置页应有 OfflineReminderCard')
 })
 
 test('自动连回卡片优先展示服务端状态，并明确 UTC 日切含义', () => {

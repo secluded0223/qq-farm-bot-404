@@ -11,7 +11,9 @@ const read = rel => readFileSync(resolve(here, rel), 'utf8')
 
 const host = read('../src/components/ranch/RanchSceneHost.vue')
 const sceneStore = read('../src/stores/scene.ts')
-const sceneSwitch = read('../src/components/ui/SceneSwitch.vue')
+// 开关从顶栏挪到侧栏顶部，组件也跟着换了名字。ui/SceneSwitch.vue 已经没人引用，
+// 断言不能再读它——那个文件即使内容和现在完全对不上，测试也会「通过」。
+const sceneSwitch = read('../src/components/SidebarSceneSwitch.vue')
 const menu = read('../src/router/menu.ts')
 const layout = read('../src/layouts/DefaultLayout.vue')
 const sidebar = read('../src/components/Sidebar.vue')
@@ -179,12 +181,13 @@ test('场景是全局状态，菜单和页面一起切', () => {
   assert.match(sceneStore, /function setScene\(value: GameScene\)/)
   assert.doesNotMatch(sceneStore, /api\.|\$fetch|axios/, '场景只是浏览偏好，不该发请求')
 
-  // 顶栏那一个开关读全局 store，页面不再各带一份 v-model 段控件。
+  // 侧栏那一个开关读全局 store，页面不再各带一份 v-model 段控件。
   assert.match(sceneSwitch, /useSceneStore\(\)/)
-  assert.match(sceneSwitch, /sceneStore\.setScene\(target\.value\)/)
+  assert.match(sceneSwitch, /sceneStore\.setScene\(option\.value\)/)
   assert.doesNotMatch(sceneSwitch, /modelValue/)
   assert.doesNotMatch(sceneSwitch, /api\.|\$fetch|axios/)
-  assert.match(layout, /<SceneSwitch \/>/)
+  // 挂载点在侧栏，不在布局：布局只负责整站换皮，侧栏才是入口层。
+  assert.match(sidebar, /<SidebarSceneSwitch \/>/)
 
   // 换场景时整站换皮，避免用户以为还停在原来那个助手里。
   assert.match(layout, /SCENE_BRAND\.ranch\.title/)
