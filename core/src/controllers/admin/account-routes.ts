@@ -218,6 +218,10 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             } else if (wasRunning && !onlyRemarkChanged) {
                 // 如果是更新，且之前在运行，且不是仅修改备注，则重启
                 ctx.provider.restartAccount(payload.id);
+            } else if (!onlyRemarkChanged && String(payload.code || '').trim()) {
+                // 编辑里重新扫码（带 code）等价于重新登录：账号本来是停的，也要直接拉起来，
+                // 否则用户扫完码还得再点一次「启动」。
+                void Promise.resolve(ctx.provider.startAccount(payload.id)).catch(() => {});
             }
             res.json({ ok: true, data });
         } catch (e: any) {

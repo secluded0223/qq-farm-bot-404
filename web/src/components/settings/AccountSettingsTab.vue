@@ -47,7 +47,9 @@ const emit = defineEmits<{
 function credentialState(acc: any) {
   if (String(acc?.platform || '') !== 'wx')
     return null
-  const hasRefresh = !!String(acc?.refreshtoken || '').trim()
+  // 后端脱敏后不再下发 refreshtoken，只给 hasWxCredential；
+  // 旧字段留着兼容，避免别处直接传原始账号对象时判断失效。
+  const hasRefresh = acc?.hasWxCredential === true || !!String(acc?.refreshtoken || '').trim()
   if (!hasRefresh)
     return { text: '未绑定（需重新扫码）', tone: 'muted' as const }
   const error = String(acc?.wxCredentialRefreshError || '').trim()
