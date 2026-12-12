@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { getNativeWxLoginCode } from './native-protocol';
+import { wsPing } from './ws-activate';
 
 const QR_CONNECT_URL = 'https://open.weixin.qq.com/connect/qrconnect';
 const QR_IMAGE_BASE = 'https://open.weixin.qq.com/connect/qrcode/';
@@ -12,11 +13,47 @@ const OAUTH_APP_ID = 'wxd44977328b36e647';
 const USER_AGENT = 'Mozilla/5.0';
 const LOGIN_BUFFER_ACCESS_KEY = 'wgrdg373hy26ww2';
 
+/**
+ * 应用宝扫码会话激活端点。
+ *
+ * 桌面客户端在扫码前必须先用 WebSocket 向这个网关发一帧 PING 注册 guid，
+ * 收到 PONG 才算激活。未注册的 guid 在 OAuth 回调会被网关直接拒绝
+ * （HTTP 403 / code -107 RC_NO_AUTH_ERR），这也是之前扫码一直失败的原因。
+ * 注意主机名是 yybadaccessuse（比 HTTP 的 yybadaccess 多一个 use）。
+ */
+const SUBSCRIBE_URL = 'wss://yybadaccessuse.3g.qq.com/pcyyb/subscribe';
+/** 官方桌面客户端身份；OAuth 网关会校验 UA。 */
+const YYB_CLIENT_UA = 'YYBAppClient/5.10.8200.6949';
+/** 回调页来源；OAuth 网关会校验 Referer。 */
+const WEIXIN_REFERER = 'https://open.weixin.qq.com/';
+const GUID_REGISTER_TIMEOUT_MS = 12_000;
+
+/** 32 位小写十六进制 guid，与桌面客户端形态一致。 */
+function newAppStoreGuid(): string {
+    return crypto.randomBytes(16).toString('hex');
+}
+
+/** 注册 guid：发 PING 等 PONG，失败直接抛，避免带着无效 guid 去扫码。 */
+async function registerAppStoreGuid(guid: string, timeoutMs = GUID_REGISTER_TIMEOUT_MS): Promise<void> {
+    const payload = JSON.stringify({ guid, type: 2 });
+    try {
+        await wsPing(SUBSCRIBE_URL, payload, timeoutMs);
+    }
+    catch (error: any) {
+        const reason = /timed out|timeout/i.test(String(error?.message || error))
+            ? 'WeChat client GUID registration did not receive pong'
+            : `WeChat client GUID registration failed: ${String(error?.message || error).slice(0, 120)}`;
+        throw new Error(reason);
+    }
+}
+
 export type ScanStatus = 'waiting' | 'scanned' | 'authorized' | 'cancelled' | 'expired';
 
 export interface WxLoginSession {
     cookies: Map<string, string>;
     uuid: string;
+    /** 会话 guid：既是 OAuth state，也要在回调前写进 Cookie，网关会校验两者一致。 */
+    guid?: string;
     oauthCode?: string;
     openid?: string;
     nickname?: string;
@@ -108,7 +145,8 @@ async function requestOnce(url: string, cookies: Map<string, string>, init: Requ
         let body = init.body;
         for (let redirects = 0; redirects <= 5; redirects++) {
             const headers = new Headers(init.headers);
-            headers.set('User-Agent', USER_AGENT);
+            // 调用方可指定 UA（应用宝 OAuth 回调要求官方客户端身份），未指定才用通用 UA。
+            if (!headers.has('User-Agent')) headers.set('User-Agent', USER_AGENT);
             if (cookies.size) headers.set('Cookie', cookieHeader(cookies));
             const response = await fetch(currentUrl, { ...init, method, body, headers, redirect: 'manual', signal: controller.signal });
             storeCookies(cookies, response.headers);
@@ -204,6 +242,7 @@ async function fetchUserInfo(
     cookies: Map<string, string>,
     openid: string,
     accessToken: string,
+    guid = 'web',
 ): Promise<unknown> {
     const timestamp = String(Date.now());
     const nonce = String(crypto.randomInt(0, 10000));
@@ -215,7 +254,7 @@ async function fetchUserInfo(
             'Ual-Access-Login-Type': '2',
             'Ual-Access-Openid': openid,
             'Ual-Access-Businessid': 'pc_yyb',
-            'Ual-Access-Guid': 'web',
+            'Ual-Access-Guid': guid || 'web',
             'Ual-Access-Nonce': nonce,
             'Ual-Access-Requestid': requestId,
             'Ual-Access-Signature': signature,
@@ -230,13 +269,26 @@ async function fetchUserInfo(
 
 export class WxLoginService {
     async createQrSession(): Promise<{ session: WxLoginSession; qr: Buffer }> {
+        // 扫码前先注册 guid：未激活的 guid 在 OAuth 回调会被网关直接拒绝（403 / -107）。
+        const guid = newAppStoreGuid();
+        try {
+            await registerAppStoreGuid(guid);
+        }
+        catch (error: any) {
+            if (isNetworkError(error)) {
+                throw new Error(`无法连接微信服务器（${error?.message || '网络异常'}），请检查本机网络后重试`);
+            }
+            // guid 注册失败通常是网络被拦或网关不可达，带中文前缀便于界面直接展示。
+            throw new Error(`扫码会话激活失败：${error?.message || '未知原因'}`);
+        }
         const cookies = new Map<string, string>();
         const params = new URLSearchParams({
             appid: OAUTH_APP_ID,
             redirect_uri: `${CALLBACK_URL}?login_type=WX`,
             response_type: 'code',
             scope: 'snsapi_login,snsapi_runtime_pcsdk',
-            state: 'web',
+            // state 必须是这个 guid：回调时网关会校验 state 与 Cookie guid 一致。
+            state: guid,
             fast_login: '1',
             self_redirect: 'true',
         });
@@ -251,7 +303,7 @@ export class WxLoginService {
         if (!uuid) throw new Error('Unable to parse the WeChat QR session');
         const qr = await request(`${QR_IMAGE_BASE}${encodeURIComponent(uuid)}`, cookies);
         if (qr.status < 200 || qr.status >= 300) throw new Error(`Unable to download WeChat QR image (HTTP ${qr.status})`);
-        return { session: { cookies, uuid }, qr: qr.body };
+        return { session: { cookies, uuid, guid }, qr: qr.body };
     }
 
     async poll(session: WxLoginSession): Promise<ScanStatus> {
@@ -295,8 +347,18 @@ export class WxLoginService {
         // 授权 code 只能用一次：重复调用直接复用上次结果，
         // 否则第二次换取会被腾讯判为无授权（HTTP 403 RC_NO_AUTH_ERR）。
         if (session.confirmed) return session.confirmed;
-        const params = new URLSearchParams({ login_type: 'WX', code: session.oauthCode, state: 'web' });
-        const callback = await request(`${CALLBACK_URL}?${params}`, session.cookies);
+        // state 与 Cookie 里的 guid 必须一致，且该 guid 已在扫码前注册过；
+        // 缺任何一项，网关都会回 403 / -107 RC_NO_AUTH_ERR。
+        const guid = session.guid || '';
+        if (guid) session.cookies.set('guid', guid);
+        const params = new URLSearchParams({ login_type: 'WX', code: session.oauthCode, state: guid || 'web' });
+        const callback = await request(`${CALLBACK_URL}?${params}`, session.cookies, {
+            headers: {
+                'User-Agent': YYB_CLIENT_UA,
+                'Referer': WEIXIN_REFERER,
+                ...(guid ? { 'Ual-Access-Guid': guid } : {}),
+            },
+        });
         if (callback.status < 200 || callback.status >= 400) {
             // 诊断：把腾讯返回的原始报文带进错误里，前端红字就能看到真实原因。
             const detail = callback.body.toString('utf8').replace(/\s+/g, ' ').slice(0, 200);
@@ -334,7 +396,7 @@ export class WxLoginService {
         if (typeof loginBuffer !== 'string' || !loginBuffer) throw new Error('WeChat login buffer response is invalid');
         let userInfoNickname: string | undefined;
         try {
-            const userInfo = await fetchUserInfo(session.cookies, openid, accessToken);
+            const userInfo = await fetchUserInfo(session.cookies, openid, accessToken, session.guid || 'web');
             userInfoNickname = extractUserInfoNickname(userInfo);
         } catch {
             // The Go implementation treats profile lookup as best effort.
