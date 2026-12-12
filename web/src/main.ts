@@ -7,6 +7,9 @@ import router from './router'
 import '@unocss/reset/tailwind.css'
 import 'virtual:uno.css'
 import './style.css'
+// 设计令牌变量层：活动组件（川蜀纪行、宠物旅行）依赖 --ui-* 等变量，
+// 这里只引入变量，不含上游的全局排版与 ui-* 类规则。
+import './styles/tokens.css'
 
 const app = createApp(App)
 const pinia = createPinia()

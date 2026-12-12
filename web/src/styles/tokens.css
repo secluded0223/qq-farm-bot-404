@@ -1,0 +1,154 @@
+/**
+ * 设计令牌层。
+ *
+ * 全站只有这一处定义间距、圆角、阴影、文字层级和语义色。组件里不再各写一套
+ * rounded-lg / shadow / bg-white，改的时候只改这里。
+ *
+ * 明暗两套表面色都由主题主色以极低比例混入中性灰派生，所以 8 套主题换的是
+ * 强调色，不会把整个界面染成粉底或绿底。
+ */
+
+:root {
+  /* 品牌色由 main.ts / stores/app.ts 写入，这里只给兜底值 */
+  --theme-primary: #2563eb;
+  --theme-secondary: #0ea5e9;
+  --theme-gradient: linear-gradient(135deg, #2563eb 0%, #0ea5e9 100%);
+  /* 兼容仍在用 --theme-bg / --theme-text 的弹窗组件，明暗都指向语义色 */
+  --theme-bg: var(--surface-1);
+  --theme-text: var(--text-1);
+
+  /* 表面 */
+  --app-bg: color-mix(in oklab, var(--theme-primary) 3%, #f4f6f8);
+  --surface-1: #ffffff;
+  --surface-2: color-mix(in oklab, var(--theme-primary) 4%, #f6f8fa);
+  --surface-3: color-mix(in oklab, var(--theme-primary) 8%, #eceff4);
+  --surface-inset: color-mix(in oklab, var(--theme-primary) 5%, #f2f5f8);
+  --surface-border: rgba(15, 23, 42, 0.08);
+  --surface-border-strong: rgba(15, 23, 42, 0.14);
+
+  /* 文字 */
+  --text-1: #0f172a;
+  --text-2: #475569;
+  --text-3: #64748b;
+  --muted-text: var(--text-2);
+
+  /* 语义色 */
+  --success: #16a34a;
+  --warning: #d97706;
+  --danger: #dc2626;
+  --info: var(--theme-primary);
+
+  /* 数据色：货币和进度用的是固定含义色，不随主题变 */
+  --data-gold: #b45309;
+  --data-coupon: #047857;
+  --data-diamond: #0e7490;
+  --data-bean: #a16207;
+  --data-exp: #2563eb;
+
+  /* 阴影：三级高度，卡片不再全部压成同一层 */
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.05);
+  --shadow-2: 0 2px 4px rgba(15, 23, 42, 0.04), 0 8px 20px rgba(15, 23, 42, 0.06);
+  --shadow-3: 0 8px 16px rgba(15, 23, 42, 0.08), 0 24px 56px rgba(15, 23, 42, 0.14);
+  --surface-shadow: var(--shadow-2);
+  --surface-shadow-soft: var(--shadow-1);
+  --panel-glow: color-mix(in srgb, var(--theme-primary) 10%, transparent);
+
+  /* 间距与圆角 */
+  --sp-1: 0.25rem;
+  --sp-2: 0.5rem;
+  --sp-3: 0.75rem;
+  --sp-4: 1rem;
+  --sp-5: 1.25rem;
+  --sp-6: 1.5rem;
+  --sp-8: 2rem;
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-pill: 999px;
+
+  /* 字号：正文 15px，元信息 14px。最小的两档由下方工具类覆盖兜底。 */
+  --text-h1: 1.5rem;
+  --text-h2: 1.0625rem;
+  --text-body: 0.9375rem;
+  --text-meta: 0.875rem;
+
+  /* 壳层尺寸：顶栏与内容区共用同一组水平内边距，左右边缘严格对齐 */
+  --shell-gutter: 1rem;
+  --topbar-h: 4rem;
+  --sidebar-w: 15rem;
+  --content-max: 92.5rem;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'SF Mono', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+
+  --input-bg: var(--surface-1);
+
+  /* 川蜀纪行 / 宠物旅行组件沿用的一组语义别名，统一指回上面的设计令牌。
+     用 var() 引用，明暗主题切换时自动跟随，不需要在 .dark 里再写一份。 */
+  --ui-bg-soft: var(--surface-2);
+  --ui-surface: var(--surface-1);
+  --ui-surface-strong: var(--surface-1);
+  --ui-surface-solid: var(--surface-1);
+  --ui-surface-soft: var(--surface-2);
+  --ui-border: var(--surface-border);
+  --ui-border-strong: var(--surface-border-strong);
+  --ui-ink: var(--text-1);
+  --ui-muted: var(--text-2);
+  --ui-subtle: var(--text-3);
+  --ui-primary: var(--theme-primary);
+  --ui-primary-soft: color-mix(in srgb, var(--theme-primary) 12%, transparent);
+  --ui-danger: var(--danger);
+  --ui-radius-card: var(--r-lg);
+  --ui-shadow-sm: var(--shadow-1);
+  --ui-shadow-md: var(--shadow-2);
+}
+
+@media (min-width: 768px) {
+  :root {
+    --shell-gutter: 1.5rem;
+  }
+}
+
+.dark {
+  --theme-bg: var(--surface-1);
+  --theme-text: var(--text-1);
+  --app-bg: color-mix(in oklab, var(--theme-primary) 5%, #0b0e13);
+  --surface-1: color-mix(in oklab, var(--theme-primary) 3%, #141922);
+  --surface-2: color-mix(in oklab, var(--theme-primary) 5%, #1a202a);
+  --surface-3: color-mix(in oklab, var(--theme-primary) 8%, #232b36);
+  --surface-inset: color-mix(in oklab, var(--theme-primary) 4%, #10151c);
+  --surface-border: rgba(255, 255, 255, 0.08);
+  --surface-border-strong: rgba(255, 255, 255, 0.14);
+
+  --text-1: #e8ecf3;
+  --text-2: #b4bdcb;
+  --text-3: #8b96a5;
+  --muted-text: var(--text-2);
+
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+
+  --data-gold: #fbbf24;
+  --data-coupon: #34d399;
+  --data-diamond: #22d3ee;
+  --data-bean: #facc15;
+  --data-exp: #60a5fa;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-2: 0 2px 6px rgba(0, 0, 0, 0.3), 0 10px 24px rgba(0, 0, 0, 0.28);
+  --shadow-3: 0 12px 32px rgba(0, 0, 0, 0.45), 0 32px 64px rgba(0, 0, 0, 0.4);
+
+  --input-bg: var(--surface-2);
+}
+
+/* ---------- 基础排版 ---------- */
+
+
+/*
+ * 本文件只保留「变量层」。
+ * 上游的 html / body / h4 基础排版与 .ui-card / .ui-subtle-panel 等类规则
+ * 会改写全站既有视觉，本分支不采用，故裁剪掉；活动组件只用这里的变量。
+ */
