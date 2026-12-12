@@ -87,6 +87,7 @@ const defaultAutomation = {
   rare_shop_purchase_notify: false,
   fertilizer: 'none',
   skip_own_weed_bug: false,
+  golden_bug_clear: true,
   fertilizer_multi_season: false,
   fertilizer_land_types: [...defaultFertilizerLandTypes],
   fertilizer_smart_seconds: 300,

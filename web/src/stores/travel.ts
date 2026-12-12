@@ -336,7 +336,7 @@ function failMessage(error: unknown): string {
   const detail = String(data.errorDetail || '').trim()
   if (!detail || detail === message)
     return message
-  if (/^(活动操作失败|请求失败)/.test(message))
+  if (/^(?:活动操作失败|请求失败)/.test(message))
     return detail
   return `${message}：${detail}`
 }

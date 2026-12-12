@@ -99,6 +99,8 @@ export interface AutomationConfig {
   friend_help_exp_limit?: boolean
   skip_own_weed_bug?: boolean
   skip_auto_social_cleanup?: boolean
+  // 黄金虫：后端 config 里早有该字段，前端类型此前漏了，导致设置页报类型错。
+  golden_bug_clear?: boolean
 }
 
 export interface IntervalsConfig {

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import type { ActivityLabels, ActivitySection, ActivitySectionKey, SolarAnswerResult, SolarAnswerSubmitPayload } from '@/components/activity/types'
-import ActivityCard from '@/components/activity/ActivityCard.vue'
 import { storeToRefs } from 'pinia'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import api from '@/api'
+import ActivityCard from '@/components/activity/ActivityCard.vue'
 import CharityFlowerActivityPanel from '@/components/activity/CharityFlowerActivityPanel.vue'
-import YishuHuanfuActivityPanel from '@/components/activity/YishuHuanfuActivityPanel.vue'
 import HeluExchangePanel from '@/components/activity/HeluExchangePanel.vue'
 import HeluPassportPanel from '@/components/activity/HeluPassportPanel.vue'
 import HeluSolarTermsPanel from '@/components/activity/HeluSolarTermsPanel.vue'
@@ -14,15 +13,16 @@ import RainPoemActivityPanel from '@/components/activity/RainPoemActivityPanel.v
 import SolarTermsActivityPanel from '@/components/activity/SolarTermsActivityPanel.vue'
 import StarRecordPanel from '@/components/activity/StarRecordPanel.vue'
 import WishShareActivityPanel from '@/components/activity/WishShareActivityPanel.vue'
+import YishuHuanfuActivityPanel from '@/components/activity/YishuHuanfuActivityPanel.vue'
 import RanchActivitiesPanel from '@/components/ranch/RanchActivitiesPanel.vue'
 import RanchSceneHost from '@/components/ranch/RanchSceneHost.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { CHARITY_FLOWER_ACTIVITY_WINDOW, isWithinActivityWindowMs, PET_DIARY_ACTIVITY_WINDOW, RAIN_POEM_ACTIVITY_WINDOW, SHARE_REWARD_ACTIVITY_WINDOW, WISH_SIGN_ACTIVITY_WINDOW } from '@/constants/activity-windows'
-import { toActivityReward } from '@/utils/activity-center'
 import { useAccountStore } from '@/stores/account'
 import { useActivityStore } from '@/stores/activity'
 import { useSceneStore } from '@/stores/scene'
 import { useToastStore } from '@/stores/toast'
+import { toActivityReward } from '@/utils/activity-center'
 
 const MilkTeaActivityPanel = defineAsyncComponent(() => import('@/components/activity/MilkTeaActivityPanel.vue'))
 const MugeActivityPanel = defineAsyncComponent(() => import('@/components/activity/MugeActivityPanel.vue'))
@@ -261,11 +261,11 @@ const activityCards = computed(() => {
                 : group.id === 2026090100
                   ? 'pet-diary'
                   : (group.activityIds.includes(2026111707) || group.activityIds.includes(2026111708))
-                    ? 'yishuhuanfu'
-                    : group.activityIds.includes(2026122501)
-                      ? 'chuanshu'
-                      : null)
-                ?? null
+                      ? 'yishuhuanfu'
+                      : group.activityIds.includes(2026122501)
+                        ? 'chuanshu'
+                        : null)
+                      ?? null
     const window = { startMs: group.startTime * 1000, endMs: group.endTime * 1000 }
     const hue = Math.abs(group.id * 37) % 360
     return {

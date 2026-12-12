@@ -63,6 +63,7 @@ interface AutomationSettings {
     fertilizer: string
     skip_own_weed_bug: boolean
     skip_auto_social_cleanup: boolean
+    golden_bug_clear: boolean
     fertilizer_multi_season: boolean
     fertilizer_land_types: string[]
     fertilizer_smart_seconds: number
@@ -191,7 +192,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
     </div>
 
     <div v-else class="space-y-4">
-      <div class="grid gap-x-4 gap-y-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
+      <div class="[grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))] grid gap-x-4 gap-y-3">
         <BaseSwitch v-model="settings.automation.farm" label="自动种植收获" />
         <BaseSwitch v-model="settings.automation.task" label="自动做任务" />
         <BaseSwitch v-model="settings.automation.sell" label="自动卖果实" />
