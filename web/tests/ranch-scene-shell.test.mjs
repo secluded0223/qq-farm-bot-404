@@ -205,7 +205,8 @@ test('牧场不再单列菜单入口，只有农场有的页面在牧场场景�
   assert.match(menu, /label: '分析',[\s\S]{0,120}scenes: \['farm'\]/)
   assert.match(sidebar, /!item\.scenes \|\| item\.scenes\.includes\(scene\.value\)/)
   // 停在农场专属页时切场景要跟着菜单走，否则用户看到的是与场景对不上的页面。
-  assert.match(layout, /availablePaths[\s\S]{0,220}router\.replace\('\/personal'\)/)
+  // 白名单按路由名而不是路径字符串：`/activity` 与 `/activity/` 会被当成两个页面。
+  assert.match(layout, /availableNames[\s\S]{0,260}router\.replace\('\/personal'\)/)
 })
 
 test('牧场协议只收在场景壳里，页面不各自复制门控与两阶段提交', () => {
