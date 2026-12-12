@@ -23,6 +23,7 @@ const { createScheduler, getSchedulerRegistrySnapshot } = require('../services/s
 const { checkDailyShareStatus, getShareDailyState } = require('../services/share');
 const { refreshActivityWindows } = require('../services/activity-windows');
 const { startYishuTimer } = require('../services/yishuhuanfu-auto');
+const { startTravelTimer } = require('../services/travel-auto');
 const { isRareShopAutomationEnabled } = require('../services/rare-shop-auto');
 const { resetSessionGains, recordOperation, initStatsWithPersistence, saveStats } = require('../services/stats');
 const { initStatusBar, setStatusPlatform, statusData } = require('../services/status');
@@ -531,7 +532,8 @@ async function runStartupSequence(canContinue: () => boolean = () => loginReady)
         startMysteryShopTimer();
         startRareShopTimer();
         startSolarTermClaimTimer();
-        startYishuTimer(workerScheduler, () => loginReady);
+startYishuTimer(workerScheduler, () => loginReady);
+startTravelTimer(workerScheduler, () => loginReady);
     } catch (e: any) {
         log('系统', `登录启动序列执行失败: ${e.message}`, { module: 'system', event: '启动序列', result: 'error' });
     }
@@ -771,7 +773,8 @@ function applyRuntimeConfig(snapshot: any, syncNow: boolean = false): number {
                     runExclusiveAutomationTask('rare_shop', runRareShopTick).catch(() => null);
                 });
             }
-            startYishuTimer(workerScheduler, () => loginReady);
+startYishuTimer(workerScheduler, () => loginReady);
+startTravelTimer(workerScheduler, () => loginReady);
         }
     }
 
