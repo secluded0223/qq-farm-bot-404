@@ -117,9 +117,11 @@ function activityErrorResponse(error: any): { code: string; message: string } {
     }
     // 业务错误自带可读中文原因（如碎片不足、宠物犬不存在），原样给到界面，
     // 否则用户只看到一句「活动操作失败」，无从判断。
-    if (/[\u4e00-\u9fa5]/.test(rawMessage) && rawMessage !== '活动操作失败') {
+    if (/[\u4E00-\u9FA5]/.test(rawMessage) && rawMessage !== '活动操作失败') {
         return { code: protocolCode || 'ACTIVITY_OPERATION_FAILED', message: rawMessage };
     }
+    // 兜底文案没有信息量，把原始错误留在服务端日志里，便于定位协议/回包问题。
+    console.warn('[activity] 未归类的活动错误:', rawMessage, '| code=', protocolCode || '-');
     return { code: protocolCode || 'ACTIVITY_OPERATION_FAILED', message: '活动操作失败，请刷新页面后重试' };
 }
 
