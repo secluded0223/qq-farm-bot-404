@@ -9,8 +9,11 @@ const { createDataProvider } = require('./data-provider');
 const { createReloginReminderService } = require('./relogin-reminder');
 const { createRuntimeState } = require('./runtime-state');
 const { createWorkerManager } = require('./worker-manager');
-const { startWxKeepAlive, stopWxKeepAlive, notifyAccountOffline, applyWxKeepAliveConfig } = require('../services/wx-keepalive');
-const { checkTenantCanRun } = require('../services/tenant-quota');
+const { createWxKickoutRecoveryService } = require('./wx-kickout-recovery');
+const { createAccountStartupService } = require('./account-startup');
+const { WxLoginService } = require('../services/wx-login/service');
+const { getNativeWxLoginCode } = require('../services/wx-login/native-protocol');
+const { wxCredentialStore } = require('../services/wx-login/credential-store');
 const { startTenantExpirySweep, stopTenantExpirySweep } = require('../services/tenant-expiry');
 
 const OPERATION_KEYS = ['harvest', 'farming', 'fertilize', 'plant', 'steal', 'helpFarming', 'taskClaim', 'sell', 'upgrade'];
@@ -69,6 +72,9 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
         sendConfiguredPush,
     } = reloginReminder;
 
+    const wxLogin = new WxLoginService();
+    let wxRecovery: any = null;
+
     const { startWorker, stopWorker, restartWorker, callWorkerApi } = createWorkerManager({
         fork,
         WorkerThread: Worker,
@@ -95,11 +101,35 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
             runtimeEvents.emit('worker_log', { entry, accountId, accountName });
             if (onLog) onLog(entry, accountId, accountName);
         },
-        // 掉线统一交给保活模块判断是否自动续期重登。
-        onAccountOffline: (accountId: string, _accountName: string, reason: string) => {
-            notifyAccountOffline(accountId, reason);
+        onTerminalEvent: (accountId: string, kind: 'kickout' | 'ws_400' | 'disconnect', payload: any) => {
+            if (!wxRecovery) return false;
+            return wxRecovery.onTerminalEvent(accountId, kind, payload);
         },
     });
+
+    wxRecovery = createWxKickoutRecoveryService({
+        store,
+        credentialStore: wxCredentialStore,
+        startWorker,
+        isAccountRunning: (accountId: string) => !!workers[accountId],
+        issueCode: (loginBuffer: string, appId: string) => getNativeWxLoginCode(loginBuffer, appId),
+        refreshLoginBuffer: (credential: any, refreshOptions?: any) => wxLogin.refreshLoginBuffer(credential, refreshOptions),
+        log,
+        addAccountLog,
+    });
+
+    const accountStartup = createAccountStartupService({
+        store,
+        credentialStore: wxCredentialStore,
+        refreshCodeForStartup: (accountId: string) => (
+            wxRecovery ? wxRecovery.refreshCodeForStartup(accountId) : Promise.resolve(null)
+        ),
+        startWorker,
+        log,
+        addAccountLog,
+        concurrency: 2,
+    });
+
     const dataProvider = createDataProvider({
         workers,
         globalLogs: GLOBAL_LOGS,
@@ -118,7 +148,17 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
         startWorker,
         stopWorker,
         restartWorker,
+        onManualStart: (accountId: string) => wxRecovery?.onManualStart(accountId),
+        onManualStop: (accountId: string) => wxRecovery?.onManualStop(accountId),
+        onAccountDeleted: (accountId: string) => wxRecovery?.forgetAccount(accountId),
+        onWxCredentialBound: (accountId: string) => wxRecovery?.bindCredential(accountId),
+        onWxReloginConfigChanged: () => wxRecovery?.rescheduleAll(),
+        getWxRecoveryStatus: (accountId: string) => wxRecovery?.getStatus(accountId) || null,
+        prepareAccountForStart: (accountId: string, prepareOptions?: any) => accountStartup.prepareAccountForStart(accountId, prepareOptions),
     });
+
+    // 引擎创建时只挂载长凭据保活；账号是否自动恢复由 startAllAccounts 按 autoStart 判断。
+    wxRecovery.rescheduleAll();
 
     runtimeEvents.on('log', (entry: any) => {
         if (onLog) onLog(entry, entry && entry.accountId ? entry.accountId : '', entry && entry.accountName ? entry.accountName : '');
@@ -150,34 +190,8 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
         }
     }
 
-    async function startAllAccounts(): Promise<void> {
-        const accounts = (store.getAccounts().accounts || []);
-        if (accounts.length === 0) {
-            log('系统', '未发现账号，请访问管理面板添加账号');
-            return;
-        }
-        log('系统', `发现 ${accounts.length} 个账号，正在启动...`);
-        // 串行启动：每个账号先换新鲜 Code 再连线，避免并发把一次性 Code 打乱。
-        for (const acc of accounts) {
-            try {
-                await dataProvider.startAccount(String(acc.id));
-            } catch (error: any) {
-                log('错误', `账号 ${acc.name} 启动异常: ${error?.message || error}`, { accountId: String(acc.id), accountName: acc.name });
-                startWorker(acc);
-            }
-        }
-    }
-
-    function startAccountKeepAlive(): void {
-        startWxKeepAlive({
-            restartWorker: (account: any) => restartWorker(account),
-            isAccountRunning: (accountId: string) => !!workers[String(accountId)],
-            // 保活重登走的是后台路径，不经过 HTTP 鉴权：停用/到期超宽限期的账号不许再重登，
-            // 否则「到期下线」会被掉线自动重登悄悄抵消。
-            canRestart: (account: any) => checkTenantCanRun(account).ok,
-            log,
-            addAccountLog,
-        });
+    async function startAllAccounts(): Promise<number> {
+        return accountStartup.startPersistedAccounts();
     }
 
     async function start(options: { startAdminServer?: boolean; autoStartAccounts?: boolean } = {}): Promise<void> {
@@ -198,9 +212,6 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
             await startAllAccounts();
         }
 
-        // 保活定时器与账号启动解耦：即使此刻没有运行账号，也要能接住后续的掉线重登。
-        startAccountKeepAlive();
-
         // 到期扫描：宽限期结束后把该租户还在跑的 worker 停掉。
         startTenantExpirySweep({
             getAccounts: () => (dataProvider.getAccounts?.().accounts || []),
@@ -218,7 +229,6 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
     }
 
     function stopAllAccounts(): void {
-        stopWxKeepAlive();
         stopTenantExpirySweep();
         for (const accountId of Object.keys(workers)) {
             stopWorker(accountId);
@@ -241,7 +251,6 @@ function createRuntimeEngine(options: RuntimeEngineOptions = {}) {
         callWorkerApi,
         log,
         addAccountLog,
-        applyAccountKeepAliveConfig: applyWxKeepAliveConfig,
     };
 }
 

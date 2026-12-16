@@ -7,9 +7,6 @@ import tls from 'node:tls';
 /**
  * 极简 WebSocket 客户端：只为「发起一帧并等到应答」服务（扫码会话激活）。
  * 不做多帧分片、关闭握手与消息队列，读到目标帧或超时立即断开。
- *
- * 来源：上游 709378ff 的 channels/ws.ts，本地单渠道实现直接复用，
- * 不引入整套渠道注册表。
  */
 
 export interface WsUrl {
@@ -23,8 +20,7 @@ export function parseWsUrl(rawUrl: string): WsUrl {
     let parsed: URL;
     try {
         parsed = new URL(rawUrl);
-    }
-    catch {
+    } catch {
         throw new Error(`invalid WebSocket URL: ${rawUrl}`);
     }
     if (parsed.protocol !== 'wss:' && parsed.protocol !== 'ws:') {
@@ -48,11 +44,9 @@ export function encodeClientFrame(opcode: number, payload: Buffer): Buffer {
     const header: number[] = [0x80 | opcode];
     if (payload.length < 126) {
         header.push(0x80 | payload.length);
-    }
-    else if (payload.length <= 0xffff) {
+    } else if (payload.length <= 0xffff) {
         header.push(0x80 | 126, payload.length >> 8, payload.length & 0xff);
-    }
-    else {
+    } else {
         header.push(0x80 | 127);
         const big = Buffer.alloc(8);
         big.writeUInt32BE(payload.length >>> 0, 4);
@@ -139,8 +133,7 @@ export function wsRoundTrip(
                 if (buffer.length < 4) return;
                 length = buffer.readUInt16BE(2);
                 offset = 4;
-            }
-            else if (len0 === 127) {
+            } else if (len0 === 127) {
                 if (buffer.length < 10) return;
                 const high = buffer.readUInt32BE(2);
                 const low = buffer.readUInt32BE(6);
@@ -164,5 +157,5 @@ export function wsRoundTrip(
 
 /** 发 PING（opcode 0x09）并等待 PONG（opcode 0x0a）。 */
 export function wsPing(url: string, payload: string, timeoutMs: number): Promise<Buffer> {
-    return wsRoundTrip(url, 0x9, Buffer.from(payload, 'utf8'), 0xa, timeoutMs).then(reply => reply.payload);
+    return wsRoundTrip(url, 0x9, Buffer.from(payload, 'utf8'), 0xa, timeoutMs).then((reply) => reply.payload);
 }

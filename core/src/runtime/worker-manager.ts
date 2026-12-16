@@ -10,6 +10,7 @@ const DEFAULT_API_CALL_TIMEOUT_MS = 10000;
 // 好友现场天气需要逐个 Enter/Leave，单批最多 5 位好友；
 // 好友列表只读缓存或拉一次名单，给的余量少一些。
 const API_CALL_TIMEOUTS_MS: Record<string, number> = {
+    rawProto: 70000,
     getPetDiary: 90000,
     operatePetDiary: 180000,
     getPetDiaryRecords: 30000,
@@ -39,8 +40,7 @@ interface WorkerManagerOptions {
     deleteAccount: (id: string) => void;
     onStatusSync?: (accountId: string, status: any, accountName?: string) => void;
     onWorkerLog?: (entry: any, accountId: string, accountName?: string) => void;
-    /** 账号因断开/被踢而停止时回调，供保活模块安排续期重登。 */
-    onAccountOffline?: (accountId: string, accountName: string, reason: string) => void;
+    onTerminalEvent?: (accountId: string, kind: 'kickout' | 'ws_400' | 'disconnect', payload: any) => void;
 }
 
 function createWorkerManager(options: WorkerManagerOptions) {
@@ -64,6 +64,7 @@ function createWorkerManager(options: WorkerManagerOptions) {
         deleteAccount,
         onStatusSync,
         onWorkerLog,
+        onTerminalEvent,
     } = options;
     const managerScheduler = createScheduler('worker_manager');
     const useThreadRuntime = runtimeMode === 'thread' && !(processRef as any).pkg && typeof WorkerThread === 'function';
@@ -71,6 +72,15 @@ function createWorkerManager(options: WorkerManagerOptions) {
     const managed = Boolean(processRef.env.FARM_SESSION_SOCKET);
     const tracker = managed && !useThreadRuntime ? new BackendChildTracker(path.join(getRuntimePaths().runtimeDir, 'backend-children.json')) : null;
     let shuttingDown = false;
+
+    function notifyTerminalRecovery(accountId: string, kind: 'kickout' | 'ws_400' | 'disconnect', payload: any): void {
+        if (typeof onTerminalEvent !== 'function') return;
+        try {
+            onTerminalEvent(accountId, kind, payload);
+        } catch (error: any) {
+            log('错误', `账号 ${accountId} 自动连回排程失败: ${error?.message || error}`, { accountId: String(accountId) });
+        }
+    }
 
     function createThreadWorker(account: any): any {
         const workerOptions: any = {
@@ -204,7 +214,7 @@ function createWorkerManager(options: WorkerManagerOptions) {
 
     function stopWorker(accountId: string): void {
         const worker = workers[accountId];
-        if (!worker) return;
+        if (!worker || worker.stopping) return;
 
         const proc = worker.process;
         worker.stopping = true;
@@ -407,12 +417,18 @@ function createWorkerManager(options: WorkerManagerOptions) {
             const message = msg.message || '';
             worker.wsError = { code, message, at: Date.now() };
             if (code === 400) {
+                if (worker.terminalHandled) return;
+                worker.terminalHandled = true;
                 addAccountLog(
                     'ws_400',
                     `账号 ${worker.name} 登录失效，请更新 Code`,
                     accountId,
                     worker.name,
                 );
+                // worker 未必会再发 account_disconnected（例如已不在 running 状态），
+                // 排程自动连回前先确保 master 侧的 Worker 已停止，否则到点会被 isAccountRunning 挡回。
+                stopWorker(accountId);
+                notifyTerminalRecovery(accountId, 'ws_400', { code, message });
             }
         } else if (msg.type === 'account_kicked') {
             if (worker.terminalHandled) return;
@@ -429,6 +445,7 @@ function createWorkerManager(options: WorkerManagerOptions) {
             });
             addAccountLog('kickout_stop', `账号 ${worker.name} 被踢下线，已自动停止`, accountId, worker.name, { reason, reasonCode, diagnostics });
             stopWorker(accountId);
+            notifyTerminalRecovery(accountId, 'kickout', { reason, reasonCode, diagnostics });
         } else if (msg.type === 'account_disconnected') {
             if (worker.terminalHandled) return;
             worker.terminalHandled = true;
@@ -467,12 +484,9 @@ function createWorkerManager(options: WorkerManagerOptions) {
                 { source, disconnectCode: code, reason, phase, connectionId: Number(msg.connectionId) || 0, diagnostics: msg.diagnostics || null },
             );
             stopWorker(accountId);
-            // 掉线后交给保活模块判断是否自动续期重登（只对具备微信刷新凭证的账号生效）。
-            try {
-                if (typeof (options as any).onAccountOffline === 'function') {
-                    (options as any).onAccountOffline(String(accountId), worker.name, `disconnect:${source}:${phase}:${code}`);
-                }
-            } catch {}
+            // 仅官方「登录态被拒」路径算登录失效；普通 ws_close 携带 400 关闭码不触发自动连回。
+            const kind = (source === 'ws_error' && code === 400) ? 'ws_400' : 'disconnect';
+            notifyTerminalRecovery(accountId, kind, { source, code, reason, phase, diagnostics: msg.diagnostics || null });
         } else if (msg.type === 'api_response') {
             const { id, result, error } = msg;
             managerScheduler.clear(`api_timeout_${accountId}_${id}`);
@@ -530,7 +544,20 @@ function createWorkerManager(options: WorkerManagerOptions) {
                 friendCount: saved.length,
             });
         } else if (msg.type === 'push_notify') {
-            if (!Array.isArray(msg.candidates) || typeof sendConfiguredPush !== 'function') return;
+            if (!Array.isArray(msg.candidates) || typeof sendConfiguredPush !== 'function') {
+                const title = String(msg.title || '').trim();
+                const content = String(msg.content || '').trim();
+                if (!title || !content || typeof sendConfiguredPush !== 'function') return;
+                Promise.resolve(sendConfiguredPush({
+                    title,
+                    content,
+                    accountId,
+                    accountName: worker.name,
+                })).catch((e: any) => {
+                    log('错误', `推送通知失败: ${e?.message || e}`, { accountId: String(accountId), accountName: worker.name });
+                });
+                return;
+            }
             Promise.resolve(sendConfiguredPush({
                 candidates: msg.candidates,
                 accountId,

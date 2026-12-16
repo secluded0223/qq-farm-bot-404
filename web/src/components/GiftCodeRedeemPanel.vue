@@ -21,15 +21,6 @@ interface GiftCodeResult {
   message?: string
 }
 
-interface BuiltinResult {
-  code: string
-  accountId: string
-  ok: boolean
-  outcomeUnknown?: boolean
-  items?: Array<{ id?: number, count?: number, name?: string }>
-  message?: string
-}
-
 const accountStore = useAccountStore()
 const { accounts, currentAccountId } = storeToRefs(accountStore)
 
@@ -39,11 +30,6 @@ const submitting = ref(false)
 const results = ref<GiftCodeResult[]>([])
 const summary = ref('')
 const error = ref('')
-// 内置口令清单（后端 JSON 下发，显示名即口令本身）
-const builtinCodes = ref<string[]>([])
-const builtinResults = ref<BuiltinResult[]>([])
-const builtinSummary = ref('')
-const builtinSubmitting = ref(false)
 // 用户手动改过选择后，切号不再覆盖选择。
 const touched = ref(false)
 
@@ -160,58 +146,10 @@ async function redeem() {
   }
 }
 
-async function loadBuiltinCodes() {
-  try {
-    const { data } = await api.get('/api/giftcode/builtin')
-    if (data?.ok)
-      builtinCodes.value = (data.data?.codes || []) as string[]
-  }
-  catch {
-    builtinCodes.value = []
-  }
-}
-
-/** 内置码按清单顺序逐条串行领取，复用已选账号。 */
-async function redeemBuiltin() {
-  if (builtinCodes.value.length === 0) {
-    error.value = '没有可领取的内置口令'
-    return
-  }
-  if (selectedIds.value.length === 0) {
-    error.value = '请至少选择一个账号'
-    return
-  }
-
-  builtinSubmitting.value = true
-  error.value = ''
-  builtinSummary.value = ''
-  builtinResults.value = []
-  try {
-    const { data } = await api.post('/api/giftcode/redeem-batch', {
-      codes: builtinCodes.value,
-      accountIds: selectedIds.value,
-    }, { timeout: 300000 })
-    if (data?.ok) {
-      builtinResults.value = (data.data?.results || []) as BuiltinResult[]
-      builtinSummary.value = data.message || ''
-    }
-    else {
-      error.value = errorMessage(data) || '领取失败'
-    }
-  }
-  catch (reason) {
-    error.value = errorMessage(reason)
-  }
-  finally {
-    builtinSubmitting.value = false
-  }
-}
-
 onMounted(() => {
   const id = String(currentAccountId.value || '')
   if (id)
     selectedIds.value = [id]
-  void loadBuiltinCodes()
 })
 
 watch(currentAccountId, (id) => {
@@ -257,44 +195,6 @@ watch(currentAccountId, (id) => {
       >
         立即兑换
       </BaseButton>
-    </div>
-
-    <div v-if="builtinCodes.length" class="ui-subtle-panel p-3">
-      <div class="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <div class="min-w-0">
-          <span class="t-section-title">内置兑换码</span>
-          <p class="mt-1 text-[var(--text-meta)] text-[var(--text-3)]">
-            运营口令已内置，按清单逐条串行领取；每条分别兑换到下方选中的账号。
-          </p>
-        </div>
-        <BaseButton
-          variant="primary"
-          size="sm"
-          class="shrink-0"
-          :loading="builtinSubmitting"
-          :disabled="builtinSubmitting || selectedIds.length === 0"
-          @click="redeemBuiltin"
-        >
-          一键领取全部（{{ builtinCodes.length }} 条）
-        </BaseButton>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <span v-for="builtinCode in builtinCodes" :key="builtinCode" class="gift-account">
-          <span class="i-carbon-gift gift-account-check" aria-hidden="true" />
-          <span class="gift-account-name">{{ builtinCode }}</span>
-        </span>
-      </div>
-      <div v-if="builtinSummary" class="gift-note is-ok mt-2">
-        {{ builtinSummary }}
-      </div>
-      <div v-if="builtinResults.length" class="gift-results mt-2">
-        <div v-for="(result, index) in builtinResults" :key="`${result.code}-${result.accountId}-${index}`" class="gift-result">
-          <span class="gift-result-account">{{ result.code }}</span>
-          <span class="gift-result-text" :class="resultTone(result)">
-            {{ nameOf(String(result.accountId)) }} · {{ resultText(result) }}
-          </span>
-        </div>
-      </div>
     </div>
 
     <div class="ui-subtle-panel p-3">

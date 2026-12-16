@@ -58,7 +58,6 @@ export const RANCH_ACTIONS = [
   'buy',
   'place',
   'addGrass',
-  'fillGrass',
   'useCan',
   'feed',
   'produce',
@@ -97,8 +96,6 @@ export const RANCH_ACTION_FIELDS: Record<RanchAction, string[]> = {
   place: ['ranchId', 'itemId', 'count'],
   /** 好友赠送牧草：带 hostGid 时后端会进入好友牧场，对对方牧草机执行 AddFeed。 */
   addGrass: ['facilityId', 'count', 'hostGid'],
-  /** 一键补满牧草：只传 facilityId，后端自行判断背包是否够、不够用金券买草再补。 */
-  fillGrass: ['facilityId'],
   useCan: ['uid', 'count'],
   // normalStage / organicStage / produceAfterFeed 是喂养专用参数，后端只在这两个动作里读；
   // 按桶类型分别对应普通罐头与有机罐头的使用时机，缺省时按「任意阶段」处理。
@@ -138,7 +135,6 @@ export const RANCH_ACTION_REQUIRED: Record<RanchAction, string[][]> = {
   buyCan: [['goodsId', 'count']],
   place: [['ranchId', 'itemId', 'count']],
   addGrass: [['facilityId', 'count']],
-  fillGrass: [['facilityId']],
   useCan: [['uid', 'count']],
   feed: [['all'], ['bucketType', 'ranchId', 'animalId']],
   produce: [['all'], ['ranchId', 'animalId']],
@@ -437,7 +433,9 @@ export interface RanchAnimal {
   grassBlocked: boolean
   produceCount: string
   maxProduceCount: number | null
+  /** 服务端 limited_can_used：普通罐头每只动物限用一次，true 表示已用过普通罐头，之后只能用有机罐头。 */
   limitedCanUsed: boolean
+  /** 只有 type > 0 才是巨大变异；服务端的空 mutation 子消息会在这里归一化为 null。 */
   mutation: Record<string, any> | null
   stroked: boolean
   canStroke: boolean
@@ -449,7 +447,7 @@ export interface RanchAnimal {
   actions: RanchAnimalAction[]
 }
 
-/** 桶类型：有限制的动物只能用有机桶（后端 feed 的 eligible 判据 bucketType===1 || !limited_can_used）。 */
+/** 桶类型：已用过普通罐头的动物只能走有机桶（后端 feed 的 eligible 判据 bucketType===1 || !limited_can_used）。 */
 export function bucketTypeFor(animal: Record<string, any>) {
   return animal.limitedCanUsed === true ? RANCH_BUCKET_TYPES.organic : RANCH_BUCKET_TYPES.normal
 }
@@ -505,6 +503,10 @@ function mapAnimal(raw: any, serverTimeMs: unknown, resources: RanchResource[], 
   const animal = raw || {}
   const nextAtMs = nullableNumber(animal.nextAtMs)
   const deliveringUntilMs = nullableNumber(animal.deliveringUntilMs)
+  // protobuf 的空 mutation 子消息解码后仍是对象，不能只判断对象是否存在。
+  const mutation = animal.mutation && typeof animal.mutation === 'object' && Number(animal.mutation.type) > 0
+    ? animal.mutation
+    : null
   return {
     id: number(animal.id, 0) || 0,
     ranchId: text(animal.ranchId),
@@ -520,7 +522,7 @@ function mapAnimal(raw: any, serverTimeMs: unknown, resources: RanchResource[], 
     produceCount: text(animal.produceCount) || '0',
     maxProduceCount: nullableNumber(animal.maxProduceCount),
     limitedCanUsed: animal.limitedCanUsed === true,
-    mutation: animal.mutation && typeof animal.mutation === 'object' ? animal.mutation : null,
+    mutation,
     stroked: animal.stroked === true,
     canStroke: animal.canStroke === true,
     canFeed: animal.canFeed === true,
@@ -1105,7 +1107,7 @@ export function buildRanchExecuteBody(action: RanchAction, input: Record<string,
  * 直投协议：喂养 / 催产 / 收获 / 清理 / 帮好友生产不改动资源交易，服务端允许免报价直接执行。
  * 只在这四个动作上开放，其余动作仍必须走 quote → execute，避免绕开报价的成本确认。
  */
-export const RANCH_DIRECT_ACTIONS: RanchAction[] = ['feed', 'produce', 'harvest', 'clean', 'produceFriend', 'useCan', 'fillGrass']
+export const RANCH_DIRECT_ACTIONS: RanchAction[] = ['feed', 'produce', 'harvest', 'clean', 'produceFriend']
 
 export function isRanchDirectAction(action: RanchAction) {
   return RANCH_DIRECT_ACTIONS.includes(action)
@@ -1133,18 +1135,6 @@ export function describeOperateResult(data: Record<string, any> | null | undefin
   return { status: 'unknown' as const, message: '牧场操作结果未能确认，请刷新核对，勿重复提交', refreshRequired: true }
 }
 
-/** 仅供购买弹窗使用，不发送给报价或执行接口。 */
-export interface RanchPurchase {
-  itemName: string
-  unitPrice: string
-  currencyLabel: string
-  balance: string | null
-  maxCount: number
-  remaining: number | null
-  canAutoPlace: boolean
-  isFree?: boolean
-}
-
 /** 页面发起一次报价确认流程时携带的意图；note 用于解释不可逆后果，不编造规则。 */
 export interface RanchRequest {
   action: RanchAction
@@ -1152,7 +1142,6 @@ export interface RanchRequest {
   title: string
   note?: string
   danger?: boolean
-  purchase?: RanchPurchase
 }
 
 /** 免报价的直投请求：喂养 / 催产 / 收获 / 清理 / 帮好友生产走这条路。 */
@@ -1210,8 +1199,8 @@ export const RANCH_AUTOMATION_SWITCHES: ReadonlyArray<{ key: string, label: stri
   { key: 'ranch_grass', label: '自动补充牧草', desc: '牧草机容量不满时用背包牧草补满', group: 'own' },
   { key: 'ranch_grass_buy', label: '自动购买牧草', desc: '背包牧草不足时先在商店购买，需同时开启补充牧草', group: 'own' },
   { key: 'ranch_fill_cans', label: '自动补充罐头桶', desc: '使用背包罐头为罐头桶增加时长', group: 'own' },
-  { key: 'ranch_feed_normal', label: '自动普通罐头加速', desc: '用普通罐头桶加速非限制动物', group: 'own' },
-  { key: 'ranch_feed_organic', label: '自动有机罐头加速', desc: '用有机罐头桶加速，含限制罐头动物', group: 'own' },
+  { key: 'ranch_feed_normal', label: '自动普通罐头加速', desc: '用普通罐头桶加速还可使用普通罐头的动物', group: 'own' },
+  { key: 'ranch_feed_organic', label: '自动有机罐头加速', desc: '用有机罐头桶加速，含已用过普通罐头的动物', group: 'own' },
   { key: 'ranch_clean', label: '自动清理栏舍', desc: '清理自家栏舍的危险物', group: 'own' },
   // 20 级升到 21 级时服务端下发 state=3 的一级棚，必须单独发激活请求。
   // 激活本身免费，但会改动账号状态，所以和补栏、升级一样默认关闭。

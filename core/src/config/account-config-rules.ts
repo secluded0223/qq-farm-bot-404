@@ -1,7 +1,6 @@
 import type { AccountConfig, AutomationConfig, BagSeedFallbackStrategy, FertilizerLandType, FertilizerMode, IntervalConfig, PlantingStrategy, QuietHoursConfig } from '../types/config';
 const { parseHourOfDay } = require('../utils/hour-of-day');
 const { RANCH_AUTOMATION_DEFAULTS, normalizeRanchSetting, migrateRanchMarketAutomation } = require('./ranch-automation');
-const { normalizeYishuSellAfterTime } = require('./yishu-sell-config');
 const { normalizeTravelSwitches } = require('./travel-activity-window');
 
 
@@ -47,6 +46,12 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         rare_shop_allow_gold: true,
         rare_shop_allow_diamond: false,
         rare_shop_purchase_notify: false,
+        // 好友互动自动化：主开关默认关；开开关也只对用户勾选的好友放道具，不遍历全部好友。
+        close_friend_auto_enabled: false,
+        close_friend_auto_interval_minutes: 30,
+        close_friend_auto_place_item: true,
+        close_friend_auto_claim_reward: true,
+        close_friend_auto_gids: [],
         sell: true,
         // 新账号默认不施肥：催熟模式拆分后，'smart' 语义变成「普通 + 临熟有机」，
         // 会真的消耗化肥，保持保守默认交给用户主动开启。
@@ -66,28 +71,28 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         travel_auto_claim_letter: true,
         travel_auto_claim_settle: true,
         travel_auto_claim_pass: true,
+        travel_auto_claim_initial: true,
+        // 旧字段保留给已有配置；自动出游现在只由 travel_auto_enabled 控制
         travel_auto_start_trip: true,
         travel_auto_buy_food: true,
         travel_auto_buy_allow_gold: true,
         travel_auto_buy_allow_coupon: false,
         travel_auto_buy_allow_diamond: false,
         travel_auto_guard_swap: true,
+        travel_auto_claim_card: true,
+        /** 图鉴进度达标就自动领取对应档位奖励（幂等，已领的不会重复发） */
+        travel_auto_claim_book_progress: true,
+        /** 文创藏品收集到后自动激活（0→1 星，只激活不额外升星） */
+        travel_auto_activate_collection: true,
+        // 同游邀请 / 接受默认关：必须先填白名单，否则等于给全部好友发邀请
+        travel_auto_invite: false,
+        travel_auto_accept_invite: false,
+        travel_auto_invite_uids: [] as string[],
+        travel_auto_accept_uids: [] as string[],
         // 默认跟随一键务农清理别人放置的道具（点燃烟花还能拿经验）；
         // 想留着自己点掉或录屏时再打开这个跳过开关。
         skip_auto_social_cleanup: false,
         show_manual_fertilizer: true,
-        // 以薯换福按本项目保守默认：会改状态的自动动作全部关闭，由用户主动开启。
-        yishu_claim_seed: false,
-        yishu_share: false,
-        yishu_auto_sell: false,
-        yishu_claim_commission: false,
-        yishu_sell_fallback_own: false,
-        yishu_scan_friend_limit: 20,
-        // 默认两小时比价一次：cmd 92 逐个查铺子比较重，间隔拉长可以少打网关。
-        yishu_scan_interval_minutes: 120,
-        yishu_sell_min_count: 1,
-        // 默认 14:00 开始卖：这个点好友大多已分享、暴击加成齐全，报价更高；空串 = 不限时段（用户可显式选）。
-        yishu_sell_after_time: '14:00',
     },
     plantingStrategy: 'max_exp',
     prioritize2x2Crops: false,
@@ -125,7 +130,9 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         20060,
         20061,
     ],
+    stealBlacklist: [],
     stealDelaySeconds: 1,
+    stealMatureDelayMinutes: 0,
     plantOrderRandom: true,
     plantDelaySeconds: 2,
     fertilizerBuyOrganicCount: 1,
@@ -178,6 +185,16 @@ function normalizeFriendsListCacheTtlSec(input: unknown, fallback: number = DEFA
 
 function normalizeEmailClaimHour(input: unknown, fallback: number = DEFAULT_ACCOUNT_CONFIG.emailClaimHour): number {
     return parseHourOfDay(input) ?? parseHourOfDay(fallback) ?? DEFAULT_ACCOUNT_CONFIG.emailClaimHour;
+}
+
+// 好友互动自动化的执行间隔（分钟）：太短会把网关打满，太长则放着道具一直不执行。
+const CLOSE_FRIEND_AUTO_INTERVAL_MIN_MINUTES = 5;
+const CLOSE_FRIEND_AUTO_INTERVAL_MAX_MINUTES = 1440;
+
+function normalizeCloseFriendAutoIntervalMinutes(input: unknown, fallback: number = DEFAULT_ACCOUNT_CONFIG.automation.close_friend_auto_interval_minutes): number {
+    const value = Number.parseInt(input as string, 10);
+    const base = Number.isFinite(value) ? value : fallback;
+    return Math.max(CLOSE_FRIEND_AUTO_INTERVAL_MIN_MINUTES, Math.min(CLOSE_FRIEND_AUTO_INTERVAL_MAX_MINUTES, base));
 }
 
 function normalizeAutoAcceptFriendMinLevel(input: unknown, fallback: number = 0): number {
@@ -307,8 +324,14 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
             continue;
         }
         // 幼崽优先顺序是数组，浅拷贝会让各账号共享同一个引用。
-        if (key === 'ranch_coop_cub_priority' || key === 'ranch_shed_cub_priority') {
+        if (key === 'ranch_coop_cub_priority' || key === 'ranch_shed_cub_priority'
+            || key === 'travel_auto_invite_uids' || key === 'travel_auto_accept_uids') {
             automation[key] = [...((srcAutomation as any)[key] ?? automation[key])];
+            continue;
+        }
+        // 选定好友同样是数组，且必须只保留合法 GID。
+        if (key === 'close_friend_auto_gids') {
+            automation[key] = normalizeKnownFriendGids((srcAutomation as any)[key], []);
             continue;
         }
         if (srcAutomation[key] !== undefined) (automation as any)[key] = (srcAutomation as any)[key];
@@ -324,6 +347,9 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
     const friendsListCacheTtlSec = normalizeFriendsListCacheTtlSec(base.friendsListCacheTtlSec);
 
     const rawPlantBlacklist: number[] = Array.isArray(base.plantBlacklist) ? base.plantBlacklist : [];
+    // 不偷名单与 friendBlacklist 同层，但要按 normalizeKnownFriendGids 的循环写法去重：
+    // friendBlacklist 那套 map(Number).filter 只过滤不去重，会留下重复 gid。
+    const stealBlacklist = normalizeKnownFriendGids(base.stealBlacklist, []);
 
     return {
         ...DEFAULT_ACCOUNT_CONFIG,
@@ -343,7 +369,9 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
         prioritizeGrowthTasks: base.prioritizeGrowthTasks !== undefined ? !!base.prioritizeGrowthTasks : DEFAULT_ACCOUNT_CONFIG.prioritizeGrowthTasks,
         preferredSeedId: Math.max(0, Number.parseInt(String(base.preferredSeedId), 10) || 0),
         plantBlacklist: rawPlantBlacklist.map(Number).filter(n => Number.isFinite(n) && n > 0),
+        stealBlacklist,
         stealDelaySeconds: Math.max(0, Math.min(300, Number(base.stealDelaySeconds) || 0)),
+        stealMatureDelayMinutes: Math.max(0, Math.min(1440, Number(base.stealMatureDelayMinutes) || 0)),
         plantOrderRandom: !!(base.plantOrderRandom),
         plantDelaySeconds: Math.max(0, Math.min(60, Number(base.plantDelaySeconds) || 0)),
         fertilizerBuyOrganicCount: Math.max(0, Math.min(10000, Number(base.fertilizerBuyOrganicCount) || 0)),
@@ -395,15 +423,16 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
                 (cfg.automation as any)[k] = normalizeRanchSetting(k, v);
             } else if (k === 'fertilizer_smart_seconds') {
                 cfg.automation.fertilizer_smart_seconds = Math.max(30, Math.min(3600, Number(v) || 300));
-            } else if (k === 'yishu_scan_friend_limit') {
-                (cfg.automation as any)[k] = Math.max(1, Math.min(200, Number.parseInt(String(v), 10) || 60));
-            } else if (k === 'yishu_scan_interval_minutes') {
-                (cfg.automation as any)[k] = Math.max(5, Math.min(720, Number.parseInt(String(v), 10) || 120));
-            } else if (k === 'yishu_sell_min_count') {
-                (cfg.automation as any)[k] = Math.max(1, Math.min(10000, Number.parseInt(String(v), 10) || 1));
-            } else if (k === 'yishu_sell_after_time') {
-                // 时间字段需独立归一化；落入布尔兜底会使时间闸门失效。
-                (cfg.automation as any)[k] = normalizeYishuSellAfterTime(v);
+            } else if (k === 'travel_auto_invite_uids' || k === 'travel_auto_accept_uids') {
+                // 白名单是数组项，落入布尔兜底会写成 true，等于给所有好友发邀请。
+                (cfg.automation as any)[k] = Array.isArray(v)
+                    ? [...new Set(v.map(uid => String(uid ?? '').trim()).filter(uid => /^[1-9]\d{4,19}$/.test(uid)))]
+                    : [];
+            } else if (k === 'close_friend_auto_interval_minutes') {
+                // 数值档位同样不能落布尔兜底，否则间隔会被写成 true。
+                (cfg.automation as any)[k] = normalizeCloseFriendAutoIntervalMinutes(v);
+            } else if (k === 'close_friend_auto_gids') {
+                (cfg.automation as any)[k] = normalizeKnownFriendGids(v, []);
             } else {
                 (cfg.automation as any)[k] = !!v;
             }
@@ -477,8 +506,16 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
         cfg.plantBlacklist = src.plantBlacklist.map(Number).filter((n: number) => Number.isFinite(n) && n > 0);
     }
 
+    if (Array.isArray(src.stealBlacklist)) {
+        cfg.stealBlacklist = normalizeKnownFriendGids(src.stealBlacklist, []);
+    }
+
     if (src.stealDelaySeconds !== undefined && src.stealDelaySeconds !== null) {
         cfg.stealDelaySeconds = Math.max(0, Math.min(300, Number(src.stealDelaySeconds) || 0));
+    }
+
+    if (src.stealMatureDelayMinutes !== undefined && src.stealMatureDelayMinutes !== null) {
+        cfg.stealMatureDelayMinutes = Math.max(0, Math.min(1440, Number(src.stealMatureDelayMinutes) || 0));
     }
 
     if (src.plantOrderRandom !== undefined && src.plantOrderRandom !== null) {

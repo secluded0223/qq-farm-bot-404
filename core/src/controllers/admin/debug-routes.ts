@@ -22,11 +22,11 @@ export {};
  *   1020002 = 服务或方法不存在（换 service 再试）
  * 详见 services/debug-proto.ts 顶部注释。**用完请删掉开关文件**。
  */
-const { getAccId, handleApiError, requirePlatformAdmin } = require('./middleware');
+const { getAccId, handleApiError } = require('./middleware');
 const { sendRawProto, isDebugProtoEnabled, getSwitchFile } = require('../../services/debug-proto');
 
 function mountDebugRoutes(app: Application, ctx: AdminContext): void {
-    app.get('/api/debug/proto', requirePlatformAdmin, (_req: Request, res: Response) => {
+    app.get('/api/debug/proto', (_req: Request, res: Response) => {
         return res.json({
             ok: true,
             data: {
@@ -37,8 +37,9 @@ function mountDebugRoutes(app: Application, ctx: AdminContext): void {
         });
     });
 
-    app.post('/api/debug/proto', requirePlatformAdmin, async (req: Request, res: Response) => {
-        if (!getAccId(ctx, req)) {
+    app.post('/api/debug/proto', async (req: Request, res: Response) => {
+        const accId = getAccId(ctx, req);
+        if (!accId) {
             return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
         }
         if (!isDebugProtoEnabled()) {
@@ -50,7 +51,16 @@ function mountDebugRoutes(app: Application, ctx: AdminContext): void {
         }
         try {
             const { service, method, payloadHex, timeoutMs } = req.body || {};
-            const data = await sendRawProto({ service, method, payloadHex, timeoutMs });
+            // 多账号架构下游戏连接挂在 worker 线程；主线程直接裸发会「连接未打开」。
+            // 优先经 worker 的 rawProto 转发，拿真实回包；worker 不可用再回退旧通道。
+            let data: any;
+            try {
+                data = await (ctx.provider as any).rawProto(
+                    accId, service, method, payloadHex || '', timeoutMs || 25000,
+                );
+            } catch (workerErr: any) {
+                data = await sendRawProto({ service, method, payloadHex, timeoutMs });
+            }
             return res.json({ ok: true, data });
         } catch (e: any) {
             return handleApiError(res, e);

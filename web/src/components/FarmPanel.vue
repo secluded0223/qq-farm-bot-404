@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import api from '@/api'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import ConfirmModal from '@/components/ConfirmModal.vue'
+import FarmLandList from '@/components/FarmLandList.vue'
 import FarmScene from '@/components/FarmScene.vue'
 import InteractionItemsPanel from '@/components/InteractionItemsPanel.vue'
 import { useAccountStore } from '@/stores/account'
@@ -21,6 +21,16 @@ const { status, loading: statusLoading, realtimeConnected, currentStatusReady } 
 
 const operating = ref(false)
 const farmLoaded = ref(false)
+
+// 土地详情的两种展示方式：等距场景与平铺卡片。选择记在本地，下次进来自动沿用。
+const FARM_VIEW_STORAGE_KEY = 'farm_land_view'
+type FarmViewMode = 'scene' | 'list'
+const viewMode = ref<FarmViewMode>(localStorage.getItem(FARM_VIEW_STORAGE_KEY) === 'list' ? 'list' : 'scene')
+function toggleViewMode() {
+  viewMode.value = viewMode.value === 'scene' ? 'list' : 'scene'
+  localStorage.setItem(FARM_VIEW_STORAGE_KEY, viewMode.value)
+}
+
 const confirmVisible = ref(false)
 const farmViewport = ref<HTMLElement | null>(null)
 const farmStageWidth = ref<number | null>(null)
@@ -139,87 +149,6 @@ const operations = [
   { type: 'all', label: '一键全收', icon: 'i-carbon-flash', color: 'bg-orange-600 hover:bg-orange-700' },
 ]
 
-// ===== 催熟全部：先预览化肥消耗，确认后逐批执行 =====
-const ripenPreview = ref<any>(null)
-const ripenLoading = ref(false)
-const ripenRunning = ref(false)
-const ripenError = ref('')
-const ripenProgress = ref({ completed: 0, total: 0 })
-
-function closeRipen() {
-  if (ripenRunning.value)
-    return
-  ripenPreview.value = null
-  ripenError.value = ''
-  ripenProgress.value = { completed: 0, total: 0 }
-}
-
-async function openRipenAllPreview() {
-  if (ripenLoading.value || ripenRunning.value)
-    return
-  ripenLoading.value = true
-  ripenError.value = ''
-  try {
-    const { data } = await api.post('/api/farm/ripen-all/preview', undefined, { timeout: 60000 } as any)
-    if (!data?.ok)
-      throw new Error(data?.error || '预览失败')
-    ripenPreview.value = data.data
-    ripenProgress.value = { completed: 0, total: Number(data.data?.targetCount) || 0 }
-  }
-  catch (error: any) {
-    toast.error(error.response?.data?.error || error.message || '预览催熟计划失败')
-  }
-  finally {
-    ripenLoading.value = false
-  }
-}
-
-async function runRipenAll() {
-  if (!ripenPreview.value || ripenRunning.value)
-    return
-  ripenRunning.value = true
-  ripenError.value = ''
-  let isDone = false
-  try {
-    let cursor = 0
-    const token = ripenPreview.value.token
-    for (let guard = 0; guard < 200; guard++) {
-      const { data } = await api.post('/api/farm/ripen-all/step', { token, cursor }, { timeout: 90000 } as any)
-      if (!data?.ok)
-        throw new Error(data?.error || '催熟执行失败')
-      const step = data.data || {}
-      ripenProgress.value = {
-        completed: Number(step.completed) || 0,
-        total: Number(step.total) || ripenProgress.value.total,
-      }
-      await refresh()
-      cursor = Number(step.cursor) || cursor + 1
-      if (step.done) {
-        isDone = true
-        break
-      }
-      if (step.stopped) {
-        ripenError.value = String(step.stopped)
-        break
-      }
-    }
-    // 循环跑满仍没拿到 done/stopped 说明计划没走完，给出明确提示而不是静默停住。
-    if (!isDone && !ripenError.value)
-      ripenError.value = '未能在限定轮次内完成，请刷新土地后重新预览'
-    if (isDone)
-      toast.success(`催熟完成：${ripenProgress.value.completed} 块土地已成熟`)
-  }
-  catch (error: any) {
-    ripenError.value = error.response?.data?.error || error.message || '催熟执行失败'
-  }
-  finally {
-    ripenRunning.value = false
-    // 关闭动作必须放在 finally：closeRipen 在 running 时是空操作。
-    if (isDone)
-      closeRipen()
-  }
-}
-
 async function refresh() {
   if (currentAccountId.value) {
     const acc = currentAccount.value
@@ -279,6 +208,12 @@ watch(currentAccountId, (newId, oldId) => {
   refresh()
 }, { immediate: true })
 
+// 详情卡片视图下 farmViewport 为 null，切回场景时必须重新量一次，否则画布会沿用默认宽度溢出容器。
+watch(viewMode, (mode) => {
+  if (mode === 'scene')
+    nextTick(updateFarmStageSize)
+})
+
 watch(() => currentAccount.value?.running, () => {
   refresh()
 })
@@ -314,10 +249,22 @@ onUnmounted(() => {
     <div class="rounded-lg bg-white shadow dark:bg-gray-800">
       <!-- Header with Title and Actions -->
       <div class="flex flex-col items-stretch justify-between gap-3 border-b border-gray-100 p-4 sm:flex-row sm:items-center dark:border-gray-700">
-        <h3 class="flex items-center gap-2 text-lg font-bold">
-          <div class="i-carbon-grid text-xl" />
-          土地详情
-        </h3>
+        <div class="flex flex-wrap items-center justify-between gap-2 sm:justify-start sm:gap-3">
+          <h3 class="flex items-center gap-2 text-lg font-bold">
+            <div class="i-carbon-grid text-xl" />
+            土地详情
+          </h3>
+          <button
+            type="button"
+            class="flex flex-none items-center gap-1 border border-gray-200 rounded px-2 py-1 text-xs text-gray-600 transition dark:border-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700"
+            :aria-pressed="viewMode === 'list'"
+            :title="viewMode === 'scene' ? '切换为详情视图' : '切换为场景视图'"
+            @click="toggleViewMode"
+          >
+            <div :class="viewMode === 'scene' ? 'i-carbon-list' : 'i-carbon-grid'" />
+            <span>{{ viewMode === 'scene' ? '详情' : '场景' }}</span>
+          </button>
+        </div>
         <div class="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap">
           <button
             v-for="op in operations"
@@ -340,16 +287,6 @@ onUnmounted(() => {
             <div class="i-carbon-chemistry" />
             <span class="hidden sm:inline">一键施肥</span>
             <span class="sm:hidden">施肥</span>
-          </button>
-          <button
-            class="flex items-center justify-center gap-1.5 rounded bg-amber-600 px-3 py-2 text-sm text-white transition disabled:cursor-not-allowed hover:bg-amber-700 disabled:opacity-50"
-            :disabled="operating || ripenLoading || ripenRunning"
-            title="催熟全部作物，先预览化肥消耗"
-            @click="openRipenAllPreview"
-          >
-            <div class="i-carbon-growth" />
-            <span class="hidden sm:inline">{{ ripenLoading ? '预览中…' : '催熟全部' }}</span>
-            <span class="sm:hidden">催熟</span>
           </button>
         </div>
       </div>
@@ -400,7 +337,7 @@ onUnmounted(() => {
           <div class="i-svg-spinners-90-ring-with-bg text-4xl text-blue-500" />
         </div>
 
-        <div v-else-if="!currentAccountId" class="flex flex-col items-center justify-center gap-4 rounded-lg bg-white p-12 text-center text-gray-500 shadow dark:bg-gray-800">
+        <div v-else-if="!currentAccountId" class="flex flex-col items-center justify-center gap-4 ui-card p-12 text-center text-[var(--text-3)]">
           <div class="i-carbon-user-offline text-4xl text-gray-400" />
           <div>
             <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
@@ -416,7 +353,7 @@ onUnmounted(() => {
           暂无土地数据
         </div>
 
-        <div v-else-if="currentStatusReady && !status?.connection?.connected" class="flex flex-col items-center justify-center gap-4 rounded-lg bg-white p-12 text-center text-gray-500 shadow dark:bg-gray-800">
+        <div v-else-if="currentStatusReady && !status?.connection?.connected" class="flex flex-col items-center justify-center gap-4 ui-card p-12 text-center text-[var(--text-3)]">
           <div class="i-carbon-connection-signal-off text-4xl text-gray-400" />
           <div>
             <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
@@ -429,7 +366,7 @@ onUnmounted(() => {
         </div>
 
         <div v-else>
-          <div ref="farmViewport">
+          <div v-if="viewMode === 'scene'" ref="farmViewport">
             <FarmScene
               :lands="lands"
               :weather="weather"
@@ -437,6 +374,7 @@ onUnmounted(() => {
               @fertilize="handleLandFertilize"
             />
           </div>
+          <FarmLandList v-else :lands="lands" />
         </div>
       </div>
     </div>
@@ -459,99 +397,5 @@ onUnmounted(() => {
       @close="confirmVisible = false"
       @cancel="confirmVisible = false"
     />
-
-    <!-- 催熟全部：消耗预览与执行进度 -->
-    <div
-      v-if="ripenPreview"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      @click.self="closeRipen"
-    >
-      <div class="w-full max-w-md rounded-lg bg-white p-4 shadow-xl dark:bg-gray-800">
-        <h4 class="text-base text-gray-900 font-bold dark:text-gray-100">
-          催熟全部 · 消耗预览
-        </h4>
-        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-          确认后按批次施肥，每一批发送前都会重新校验作物状态与化肥库存。
-        </p>
-
-        <div class="mt-3 space-y-1.5 text-sm">
-          <div class="flex justify-between">
-            <span class="text-gray-500 dark:text-gray-400">可催熟地块</span>
-            <span class="font-medium">{{ ripenPreview.targetCount }} 块</span>
-          </div>
-          <div class="flex justify-between">
-            <span class="text-gray-500 dark:text-gray-400">批次 / 施肥次数</span>
-            <span class="font-medium">{{ ripenPreview.actionCount }} 批 · {{ ripenPreview.applicationCount }} 次</span>
-          </div>
-          <div class="flex justify-between">
-            <span class="text-gray-500 dark:text-gray-400">预计消耗（按阶段折算）</span>
-            <span class="font-medium">普通 {{ ripenPreview.cost.normal }}s · 有机 {{ ripenPreview.cost.organic }}s</span>
-          </div>
-          <div class="flex justify-between">
-            <span class="text-gray-500 dark:text-gray-400">现有库存</span>
-            <span class="font-medium" :class="ripenPreview.sufficient ? '' : 'text-red-600 dark:text-red-400'">
-              普通 {{ ripenPreview.inventory.normal }} 件 · 有机 {{ ripenPreview.inventory.organic }} 件
-            </span>
-          </div>
-        </div>
-        <p class="mt-1 text-[11px] text-gray-400 dark:text-gray-500">
-          消耗按阶段秒数折算，库存按件计；是否充足沿用旧版判断规则。
-        </p>
-
-        <div v-if="ripenPreview.skipped?.length" class="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
-          <div class="font-medium">
-            跳过 {{ ripenPreview.skipped.length }} 块土地
-          </div>
-          <ul class="mt-1 list-inside list-disc space-y-0.5">
-            <li v-for="item in ripenPreview.skipped.slice(0, 5)" :key="item.landId">
-              土地 #{{ item.landId }}：{{ item.reason }}
-            </li>
-          </ul>
-        </div>
-
-        <div v-if="!ripenPreview.sufficient" class="mt-3 rounded-lg bg-red-50 p-2 text-xs text-red-700 dark:bg-red-900/20 dark:text-red-300">
-          化肥不足，请先补充后再催熟。
-        </div>
-
-        <div v-if="ripenRunning || ripenProgress.completed > 0" class="mt-3">
-          <div class="mb-1 flex justify-between text-xs text-gray-500 dark:text-gray-400">
-            <span>进度</span>
-            <span>{{ ripenProgress.completed }} / {{ ripenProgress.total }}</span>
-          </div>
-          <div class="h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
-            <div
-              class="h-full rounded-full transition-all"
-              :style="{
-                width: `${ripenProgress.total ? Math.min(100, (ripenProgress.completed / ripenProgress.total) * 100) : 0}%`,
-                background: 'var(--theme-primary)',
-              }"
-            />
-          </div>
-        </div>
-
-        <p v-if="ripenError" class="mt-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-800 dark:bg-amber-900/20 dark:text-amber-200">
-          {{ ripenError }}
-        </p>
-
-        <div class="mt-4 flex justify-end gap-2">
-          <button
-            class="rounded bg-gray-100 px-3 py-2 text-sm text-gray-700 transition hover:bg-gray-200 disabled:opacity-50 dark:bg-gray-700 dark:text-gray-200"
-            :disabled="ripenRunning"
-            @click="closeRipen"
-          >
-            {{ ripenError ? '关闭' : '取消' }}
-          </button>
-          <button
-            v-if="!ripenError && ripenPreview.sufficient && ripenPreview.targetCount"
-            class="rounded px-3 py-2 text-sm text-white transition disabled:cursor-not-allowed disabled:opacity-50"
-            :style="{ background: 'var(--theme-primary)' }"
-            :disabled="ripenRunning"
-            @click="runRipenAll"
-          >
-            {{ ripenRunning ? '催熟中…' : '开始催熟' }}
-          </button>
-        </div>
-      </div>
-    </div>
   </div>
 </template>

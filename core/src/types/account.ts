@@ -10,6 +10,12 @@ export interface Account {
   qq: string;
   avatar: string;
   nick?: string;
+  /** 微信侧稳定身份（扫码 openid）；用于新增账号判重，避免同名备注互相覆盖。 */
+  openid?: string;
+  /** 游戏侧 gid；登录成功后可回填，优先作为账号身份键。 */
+  gid?: string;
+  /** 是否在服务重启后自动恢复运行；旧账号缺省视为 false。 */
+  autoStart?: boolean;
   /** 微信账号的 openid，扫码时由登录服务返回，续期要用它做标识。 */
   wxid?: string;
   /** 微信滚动刷新凭证：续期成功后旧值立即失效，必须随新值一起落盘。 */

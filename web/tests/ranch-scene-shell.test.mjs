@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 // eslint-disable-next-line test/no-import-node-test -- This project uses the Node.js test runner.
 import test from 'node:test'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
@@ -11,9 +12,7 @@ const read = rel => readFileSync(resolve(here, rel), 'utf8')
 
 const host = read('../src/components/ranch/RanchSceneHost.vue')
 const sceneStore = read('../src/stores/scene.ts')
-// 开关从顶栏挪到侧栏顶部，组件也跟着换了名字。ui/SceneSwitch.vue 已经没人引用，
-// 断言不能再读它——那个文件即使内容和现在完全对不上，测试也会「通过」。
-const sceneSwitch = read('../src/components/SidebarSceneSwitch.vue')
+const sceneSwitch = read('../src/components/ui/SceneSwitch.vue')
 const menu = read('../src/router/menu.ts')
 const layout = read('../src/layouts/DefaultLayout.vue')
 const sidebar = read('../src/components/Sidebar.vue')
@@ -83,8 +82,7 @@ test('牧场每个分区都只有一个页面归属，既不重复也不遗漏',
   assert.equal(new Set(placed).size, placed.length)
 })
 
-// 纯布局外观断言：UI 重构后布局规范由设计侧维护，旧栅格/视口断言已不适用，暂时跳过。
-test.skip('牧场概览随主内容区滚动，卡片与背包保持整齐栅格', () => {
+test('牧场概览随主内容区滚动，卡片与背包保持整齐栅格', () => {
   const careerPanel = read('../src/components/ranch/RanchCareerPanel.vue')
   const feedMenu = read('../src/components/ranch/RanchFeedMenu.vue')
   const bagPanel = read('../src/components/ranch/RanchBagPanel.vue')
@@ -95,8 +93,13 @@ test.skip('牧场概览随主内容区滚动，卡片与背包保持整齐栅格
   assert.match(bagPanel, /sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4/, '背包卡片必须用等宽栅格对齐')
 })
 
-// 纯布局外观断言：UI 重构后布局规范由设计侧维护，旧栅格/视口断言已不适用，暂时跳过。
-test.skip('三处工具栏页签不再用固定宽度和截断外壳', () => {
+test('工具栏页签统一成分段控件，不再用固定宽度和截断外壳', () => {
+  // 换行、不收缩、不截断这三条现在由 tokens.css 的 .segmented / .segmented-item 保证，
+  // 页面只负责套用同一套类名，不再各自拼一份衬壳。
+  const tokens = read('../src/styles/tokens.css')
+  assert.match(tokens, /\.segmented \{[^}]*flex-wrap: wrap/, '分段控件壳必须允许换行')
+  assert.match(tokens, /\.segmented-item \{[^}]*flex: 0 0 auto/, '分段项必须自适应宽度')
+  assert.match(tokens, /\.segmented-item \{[^}]*white-space: nowrap/, '分段项不能截断文字')
   for (const [name, source] of [
     ['Illustrated.vue', illustratedPage],
     ['ShopTabToolbar.vue', shopToolbar],
@@ -104,13 +107,14 @@ test.skip('三处工具栏页签不再用固定宽度和截断外壳', () => {
   ]) {
     assert.doesNotMatch(source, /h-9 inline-flex[^\n]*overflow-hidden/, `${name} 页签壳仍会截断`)
     assert.doesNotMatch(source, /class="w-(24|28|32)"/, `${name} 仍有固定宽度按钮`)
-    assert.match(source, /inline-flex max-w-full flex-wrap gap-0\.5/, `${name} 页签壳未改成可换行`)
-    assert.match(source, /shrink-0 whitespace-nowrap/, `${name} 按钮未改成自适应宽度`)
+    assert.ok(
+      /class="segmented"/.test(source) || /<SegmentedTabs/.test(source),
+      `${name} 未使用统一分段控件`,
+    )
   }
 })
 
-// 纯布局外观断言：UI 重构后布局规范由设计侧维护，旧栅格/视口断言已不适用，暂时跳过。
-test.skip('牧场三个商品卡统一为等高栅格和贴底动作区', () => {
+test('牧场三个商品卡统一为等高栅格和贴底动作区', () => {
   for (const [name, source] of [
     ['RanchShopPanel.vue', ranchShopPanel],
     ['RanchCansPanel.vue', ranchCansPanel],
@@ -124,8 +128,7 @@ test.skip('牧场三个商品卡统一为等高栅格和贴底动作区', () => 
   assert.match(ranchMarketPanel, /mt-auto self-start/, '未归架商品的按钮也要贴底')
 })
 
-// 纯布局外观断言：UI 重构后布局规范由设计侧维护，旧栅格/视口断言已不适用，暂时跳过。
-test.skip('农场仪表盘与牧场概览一样不钉死视口高度', () => {
+test('农场仪表盘与牧场概览一样不钉死视口高度', () => {
   assert.doesNotMatch(dashboardPage, /md:h-full/, '农场侧不能再把自己钉死在可视高度内')
   assert.doesNotMatch(dashboardPage, /min-h-\[168px\]/, '指标卡不再用固定大高度撑空')
   assert.match(dashboardPage, /grid items-start gap-5 lg:grid-cols-\[minmax\(0,3fr\)_minmax\(280px,1fr\)\]/)
@@ -145,10 +148,30 @@ test('牧场喂养控件与动物卡片按固定行高对齐', () => {
   assert.match(animalsPanel, /flex h-full flex-col border/)
   assert.match(animalsPanel, /min-h-11 flex-wrap content-start/, '标签区必须预留两行，避免多一个标签就挤低按钮')
   assert.match(animalsPanel, /mt-auto flex flex-wrap gap-1\.5 pt-2/, '动作按钮必须贴卡片底部对齐')
+  assert.match(animalsPanel, /v-if="animal\.mutation\?\.type > 0"/, '巨大变异必须按 mutation_type > 0 展示')
+  assert.match(animalsPanel, /v-if="animal\.mutation\?\.type > 0"[\s\S]{0,320}src="\/ranch-assets\/mutation-big\.png"/, '只有真实变异动物才显示右上角官方图标')
+  assert.match(animalsPanel, /absolute right-2 top-2 z-10 h-8 w-8/, '变异图标固定放在卡片右上角并保持协调尺寸')
+  assert.match(animalsPanel, /border-2 border-white[^\n]*ring-1 ring-purple-400\/70/, '变异图标外圈需要清晰描边')
+  assert.match(animalsPanel, /pr-8': animal\.mutation\?\.type > 0/, '变异图标出现时标题区要预留空间避免遮挡')
+  assert.doesNotMatch(animalsPanel, /限有机罐头/, '不能把已用普通罐头显示成动物固定受限')
+  assert.match(animalsPanel, /普通罐头已用/, '动物卡片应显示普通罐头已用状态')
+  assert.match(feedMenu, /所选动物均已使用过普通罐头，请改用有机罐头/, '喂养菜单应说明普通罐头已用后的正确操作')
 })
 
-// 纯布局外观断言：UI 重构后布局规范由设计侧维护，旧栅格/视口断言已不适用，暂时跳过。
-test.skip('牧场活动与图鉴卡片统一为等宽栅格和贴底动作区', () => {
+test('牧场变异图标使用官方 CDN 原图，来源与 sha256 清单一致', () => {
+  const manifest = JSON.parse(read('../public/ranch-assets/sources.json'))
+  const icon = manifest.find(entry => entry.file === 'mutation-big.png')
+  assert.ok(icon, '变异图标需要登记来源清单')
+  assert.equal(icon.path, 'gui/texture/mutant/icon/big/spriteFrame')
+  assert.match(icon.url, /^https:\/\/cdn-resource\.nqf\.qq\.com\//)
+  const bytes = readFileSync(resolve(here, '../public/ranch-assets', icon.file))
+  assert.equal(bytes.length, icon.bytes)
+  assert.equal(bytes.readUInt32BE(16), icon.width)
+  assert.equal(bytes.readUInt32BE(20), icon.height)
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), icon.sha256)
+})
+
+test('牧场活动与图鉴卡片统一为等宽栅格和贴底动作区', () => {
   for (const [name, source] of [
     ['RanchActivitiesPanel.vue', ranchActivitiesPanel],
     ['RanchIllustratedPanel.vue', ranchIllustratedPanel],
@@ -160,14 +183,15 @@ test.skip('牧场活动与图鉴卡片统一为等宽栅格和贴底动作区', 
   assert.match(ranchActivitiesPanel, /mt-auto w-full pt-2/, '活动页按钮未贴底')
   assert.equal((ranchIllustratedPanel.match(/mt-auto min-h-5 flex flex-wrap/g) || []).length, 2, '巨大与动物图鉴都要预留标签行')
   assert.doesNotMatch(ranchIllustratedPanel, /h-9 inline-flex[^\n]*overflow-hidden/, '图鉴页签仍会截断')
-  assert.match(ranchIllustratedPanel, /inline-flex max-w-full flex-wrap gap-0\.5/)
+  assert.match(ranchIllustratedPanel, /class="segmented"/)
 })
 
-// 纯布局外观断言：UI 重构后布局规范由设计侧维护，旧栅格/视口断言已不适用，暂时跳过。
-test.skip('藏品栅格与宠物页不再钉死视口高度', () => {
+test('藏品栅格与宠物页不再钉死视口高度', () => {
   assert.doesNotMatch(collectionsPanel, /h-9 inline-flex[^\n]*overflow-hidden/)
-  assert.match(collectionsPanel, /inline-flex max-w-full flex-wrap gap-0\.5/, '藏品筛选页签仍用固定宽壳')
-  assert.match(collectionsPanel, /grid mt-3 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6/, '藏品栅格仍靠 auto-fill 留白')
+  // 筛选工具栏随统一头部移到图鉴页，两本书共用同一个分段控件组件
+  assert.match(illustratedPage, /<SegmentedTabs/, '藏品筛选页签未复用统一分段控件')
+  assert.match(collectionsPanel, /grid mt-3 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6/, '藏品栅格必须与图鉴页列数一致')
+  assert.match(illustratedPage, /grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6/, '图鉴页栅格必须与藏品册列数一致')
   assert.match(collectionItemCard, /h-full min-h-\[228px\]/, '藏品卡片未撑满栅格')
   assert.doesNotMatch(petPage, /lg:h-full|lg:flex-1|lg:overflow-hidden/, '宠物页仍把自己钉死在视口高度')
   assert.match(petPage, /max-h-\[420px\]/, '宠物与狗粮列表应有固定可视高度')
@@ -181,16 +205,18 @@ test('场景是全局状态，菜单和页面一起切', () => {
   assert.match(sceneStore, /function setScene\(value: GameScene\)/)
   assert.doesNotMatch(sceneStore, /api\.|\$fetch|axios/, '场景只是浏览偏好，不该发请求')
 
-  // 侧栏那一个开关读全局 store，页面不再各带一份 v-model 段控件。
+  // 场景开关读全局 store，页面不再各带一份 v-model 段控件。
   assert.match(sceneSwitch, /useSceneStore\(\)/)
-  assert.match(sceneSwitch, /sceneStore\.setScene\(option\.value\)/)
+  assert.match(sceneSwitch, /sceneStore\.setScene\(target\.value\)/)
   assert.doesNotMatch(sceneSwitch, /modelValue/)
   assert.doesNotMatch(sceneSwitch, /api\.|\$fetch|axios/)
-  // 挂载点在侧栏，不在布局：布局只负责整站换皮，侧栏才是入口层。
-  assert.match(sidebar, /<SidebarSceneSwitch \/>/)
 
-  // 换场景时整站换皮，避免用户以为还停在原来那个助手里。
-  assert.match(layout, /SCENE_BRAND\.ranch\.title/)
+  // 主入口是侧栏顶部那两个按钮；顶栏只在抽屉收起（移动端）留一个紧凑兜底开关。
+  assert.match(sidebar, /<SidebarSceneSwitch \/>/)
+  assert.match(layout, /<SceneSwitch class="lg:hidden" \/>/)
+
+  // 换场景时整站换皮：品牌在侧栏，顶栏跟着菜单换成当前页标题。
+  assert.match(layout, /menuRoutes\.find/, '顶栏标题应来自菜单定义')
   assert.match(sidebar, /SCENE_BRAND/)
 
   for (const [name, source] of SCENE_PAGES) {
@@ -208,8 +234,7 @@ test('牧场不再单列菜单入口，只有农场有的页面在牧场场景�
   assert.match(menu, /label: '分析',[\s\S]{0,120}scenes: \['farm'\]/)
   assert.match(sidebar, /!item\.scenes \|\| item\.scenes\.includes\(scene\.value\)/)
   // 停在农场专属页时切场景要跟着菜单走，否则用户看到的是与场景对不上的页面。
-  // 白名单按路由名而不是路径字符串：`/activity` 与 `/activity/` 会被当成两个页面。
-  assert.match(layout, /availableNames[\s\S]{0,260}router\.replace\('\/personal'\)/)
+  assert.match(layout, /availablePaths[\s\S]{0,220}router\.replace\('\/personal'\)/)
 })
 
 test('牧场协议只收在场景壳里，页面不各自复制门控与两阶段提交', () => {

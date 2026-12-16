@@ -3,7 +3,7 @@ import type { RanchFacility } from '@/utils/ranch'
 import type { RuntimeLogEntry } from '@/utils/runtime-log'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
-import RanchTodayStats from '@/components/ranch/RanchTodayStats.vue'
+import RanchCareerPanel from '@/components/ranch/RanchCareerPanel.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
 import { useRanchStore } from '@/stores/ranch'
@@ -33,12 +33,14 @@ const { logs: statusLogs } = storeToRefs(statusStore)
 /** 后端 snapshot 的 currencies 固定为 [1007 金券, 1002 点券, 1005 金豆豆, 1008 松果, 7002 便便]。 */
 const ASSET_ITEM_IDS = [1007, 1002, 1005, 1008]
 const GRASS_ITEM_ID = 7001
+const MANURE_ITEM_ID = 7002
 const LOG_LIMIT = 30
 
 const unlocked = computed(() => state.value?.unlocked === true)
 const resources = computed(() => state.value?.resources || [])
 const facilities = computed(() => state.value?.facilities || [])
 const ranches = computed(() => facilities.value.filter((facility: RanchFacility) => facility.isRanch))
+const grassMachines = computed(() => facilities.value.filter((facility: RanchFacility) => facility.isGrassMachine))
 const pendingOperations = computed(() => state.value?.pending || [])
 
 const displayName = computed(() => {
@@ -84,6 +86,7 @@ function findResource(itemId: number) {
 }
 
 const grassResource = computed(() => findResource(GRASS_ITEM_ID))
+const manureResource = computed(() => findResource(MANURE_ITEM_ID))
 const normalBucket = computed(() => findResource(RANCH_BUCKET_IDS.normal))
 const organicBucket = computed(() => findResource(RANCH_BUCKET_IDS.organic))
 
@@ -184,6 +187,22 @@ function assetIcon(resource: { itemId: number }) {
   return icons[resource.itemId] || 'i-carbon-circle-dash'
 }
 
+function facilityFillPercent(facility: RanchFacility) {
+  const capacity = facility.ranch?.capacity || 0
+  const count = facility.ranch?.count || 0
+  if (!capacity)
+    return 0
+  return Math.min(100, Math.max(0, count / capacity * 100))
+}
+
+function grassFillPercent(facility: RanchFacility) {
+  const capacity = Number(facility.capacity) || 0
+  const count = Number(facility.feed?.count ?? 0) || 0
+  if (!capacity)
+    return 0
+  return Math.min(100, Math.max(0, count / capacity * 100))
+}
+
 function formatLogTime(log: RuntimeLogEntry) {
   if (!log.time)
     return ''
@@ -218,7 +237,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-5 pt-1 md:h-full md:min-h-0 md:overflow-hidden md:pt-2">
+  <div class="flex flex-col gap-4 pt-1">
     <div v-if="!currentAccountId" class="ui-card min-h-40 flex flex-col items-center justify-center gap-2 rounded-lg p-6 text-center">
       <div class="i-carbon-user-avatar text-3xl text-gray-300" />
       <div class="text-sm text-gray-600 font-medium dark:text-gray-300">
@@ -229,7 +248,12 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <div v-else-if="loading && !loaded" class="hidden" />
+    <div v-else-if="loading && !loaded" class="ui-card min-h-40 flex flex-col items-center justify-center gap-2 rounded-lg p-6 text-center">
+      <div class="i-carbon-renew animate-spin text-3xl text-gray-300" />
+      <div class="text-sm text-gray-500">
+        正在进入牧场场景读取总览…
+      </div>
+    </div>
 
     <div v-else-if="error && !loaded" class="ui-card min-h-40 flex flex-col items-center justify-center gap-2 rounded-lg p-6 text-center">
       <div class="i-carbon-warning-alt text-3xl text-red-400" />
@@ -260,8 +284,16 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-else>
-      <div v-if="pendingOperations.length || loading" class="flex shrink-0 flex-wrap items-center justify-between gap-2">
+      <div class="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="flex items-center gap-1 rounded bg-emerald-50 px-2 py-1 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+            <div class="i-carbon-wheat" />
+            牧场 Lv.{{ state?.level ?? 0 }}
+          </span>
+          <span class="flex items-center gap-1 rounded bg-gray-100 px-2 py-1 text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+            <div class="i-carbon-store" />
+            栏舍 {{ animalTotals.count }} / {{ animalTotals.capacity }}
+          </span>
           <span v-if="pendingOperations.length" class="flex items-center gap-1 rounded bg-amber-100 px-2 py-1 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
             <div class="i-carbon-warning-alt" />
             {{ pendingOperations.length }} 笔待核对
@@ -271,6 +303,10 @@ onBeforeUnmount(() => {
             读取中
           </span>
         </div>
+        <BaseButton variant="secondary" size="sm" :loading="loading" @click="refreshAll">
+          <div class="i-carbon-renew mr-1" />
+          刷新
+        </BaseButton>
       </div>
 
       <div v-if="error" class="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 dark:bg-red-900/20 dark:text-red-400">
@@ -285,7 +321,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="grid grid-cols-1 shrink-0 gap-4 lg:grid-cols-3 sm:grid-cols-2">
-        <div class="ui-card metric-card min-h-[168px] flex flex-col rounded-lg p-5">
+        <div class="ui-card metric-card min-h-[150px] flex flex-col rounded-lg p-4">
           <div class="mb-2 flex items-start justify-between gap-2">
             <div class="min-w-0 flex items-center gap-2">
               <div class="h-9 w-9 shrink-0 overflow-hidden border border-gray-200 rounded-full dark:border-gray-700">
@@ -305,7 +341,7 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <div class="shrink-0 rounded-lg bg-emerald-100 px-2 py-0.5 text-xs text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">
-              栏舍 {{ animalTotals.count }}/{{ animalTotals.capacity }}
+              孵养 {{ animalTotals.count }}/{{ animalTotals.capacity }}
             </div>
           </div>
 
@@ -329,7 +365,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div class="ui-card metric-card min-h-[168px] flex flex-col justify-between rounded-lg p-5">
+        <div class="ui-card metric-card min-h-[150px] flex flex-col justify-between rounded-lg p-4">
           <div class="mb-2 flex items-center gap-1.5 text-sm text-gray-500">
             <div class="i-carbon-wallet" />
             资产
@@ -347,14 +383,14 @@ onBeforeUnmount(() => {
               <div class="truncate text-xl text-amber-600 font-bold dark:text-amber-400" :title="asset.value">
                 {{ asset.value }}
               </div>
-              <div v-if="asset.locked && asset.locked !== '0'" class="truncate text-[10px] text-gray-400">
+              <div v-if="asset.locked && asset.locked !== '0'" class="truncate text-[11px] text-gray-400">
                 锁定 {{ formatQuantity(asset.locked) }}
               </div>
             </div>
           </div>
         </div>
 
-        <div class="ui-card metric-card min-h-[168px] flex flex-col justify-between rounded-lg p-5">
+        <div class="ui-card metric-card min-h-[150px] flex flex-col justify-between rounded-lg p-4">
           <div class="mb-2 flex items-center gap-1.5 text-sm text-gray-500">
             <div class="i-carbon-inventory-management" />
             牧场库存
@@ -367,6 +403,15 @@ onBeforeUnmount(() => {
               </div>
               <div class="truncate text-xl font-bold" :title="grassResource?.value ?? '—'">
                 {{ grassResource?.value ?? '—' }}
+              </div>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 text-xs text-gray-500">
+                <div class="i-carbon-renew shrink-0 text-base text-amber-600" />
+                便便
+              </div>
+              <div class="truncate text-xl font-bold" :title="manureResource?.value ?? '—'">
+                {{ manureResource?.value ?? '—' }}
               </div>
             </div>
             <div class="min-w-0">
@@ -400,11 +445,15 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
+        <!-- 生涯是四张卡里唯一带列表的，占满整行才不会把产物名挤成省略号。 -->
+        <div v-if="state.career" class="lg:col-span-3 sm:col-span-2">
+          <RanchCareerPanel :career="state.career" />
+        </div>
       </div>
 
-      <div class="flex flex-1 flex-col items-stretch gap-5 md:min-h-[360px] md:flex-row">
-        <div class="flex flex-1 flex-col gap-5 md:min-h-0 md:w-3/4">
-          <div class="ui-card-elevated flex flex-1 flex-col rounded-lg p-3 md:min-h-0 md:overflow-hidden sm:p-5">
+      <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(280px,1fr)]">
+        <div class="min-w-0">
+          <div class="ui-card-elevated rounded-lg p-3 sm:p-4">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 class="flex items-center gap-2 text-lg font-medium">
                 <div class="i-carbon-document" />
@@ -417,7 +466,7 @@ onBeforeUnmount(() => {
               </BaseButton>
             </div>
 
-            <div class="ui-subtle-panel relative max-h-[50vh] min-h-0 flex-1 overflow-x-hidden overflow-y-auto rounded-lg p-1.5 text-sm md:max-h-none sm:p-2">
+            <div class="ui-subtle-panel relative max-h-[360px] min-h-[180px] overflow-x-hidden overflow-y-auto rounded-lg p-1.5 text-sm sm:p-2">
               <div v-if="!ranchLogs.length" class="py-8 text-center">
                 <div class="i-carbon-document-blank mx-auto mb-3 text-3xl text-gray-300" />
                 <div class="text-sm text-gray-500 dark:text-gray-400">
@@ -451,7 +500,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div class="flex flex-col gap-4 md:min-h-0 md:w-1/4 md:overflow-hidden">
+        <div class="min-w-0 space-y-4">
           <div class="ui-card flex shrink-0 flex-col rounded-lg p-3.5">
             <h3 class="mb-3 flex items-center gap-2 text-base font-medium 2xl:text-lg">
               <div class="i-carbon-task-complete" />
@@ -495,8 +544,59 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="min-h-0 flex flex-1 flex-col overflow-hidden">
-            <RanchTodayStats />
+          <div class="ui-card rounded-lg p-4">
+            <h3 class="mb-3 flex items-center gap-2 text-base font-medium 2xl:text-lg">
+              <div class="i-carbon-building" />
+              <span>牧场设施</span>
+            </h3>
+            <div v-if="!ranches.length && !grassMachines.length" class="ui-subtle-panel flex flex-col items-center justify-center gap-2 rounded-lg p-5 text-center">
+              <div class="i-carbon-building text-3xl text-gray-300" />
+              <div class="text-sm text-gray-600 font-medium dark:text-gray-300">
+                暂未读取到设施
+              </div>
+              <div class="text-xs text-gray-400">
+                到「个人 → 设施」可查看升级与投喂详情。
+              </div>
+            </div>
+            <div v-else class="max-h-[320px] space-y-2 overflow-y-auto pr-1">
+              <div
+                v-for="facility in ranches"
+                :key="facility.id"
+                class="ui-subtle-panel rounded-lg px-2.5 py-2"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="truncate text-xs text-gray-600 font-medium dark:text-gray-300">{{ facility.name }}</span>
+                  <span class="shrink-0 text-xs text-gray-400">Lv.{{ facility.level }}</span>
+                </div>
+                <div class="mt-1 flex items-center justify-between gap-2">
+                  <span class="text-sm font-bold">{{ facility.ranch?.count ?? 0 }} / {{ facility.ranch?.capacity ?? 0 }}</span>
+                  <span v-if="facility.summary.hazardCount" class="shrink-0 rounded bg-red-50 px-1.5 py-0.5 text-[11px] text-red-600 dark:bg-red-950/40 dark:text-red-300">
+                    {{ facility.summary.hazardCount }} 待清理
+                  </span>
+                </div>
+                <div class="mt-1 h-1 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+                  <div class="h-full rounded-full bg-emerald-500" :style="{ width: `${facilityFillPercent(facility)}%` }" />
+                </div>
+              </div>
+
+              <div
+                v-for="facility in grassMachines"
+                :key="facility.id"
+                class="ui-subtle-panel rounded-lg px-2.5 py-2"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="truncate text-xs text-gray-600 font-medium dark:text-gray-300">{{ facility.name }}</span>
+                  <span class="shrink-0 text-xs text-gray-400">Lv.{{ facility.level }}</span>
+                </div>
+                <div class="mt-1 flex items-center justify-between gap-2">
+                  <span class="text-sm font-bold">{{ formatQuantity(facility.feed?.count) }} / {{ formatQuantity(facility.capacity) }}</span>
+                  <span class="shrink-0 text-[11px] text-gray-400">{{ formatSeconds(facility.feed?.remainingSec) }}</span>
+                </div>
+                <div class="mt-1 h-1 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+                  <div class="h-full rounded-full bg-lime-500" :style="{ width: `${grassFillPercent(facility)}%` }" />
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

@@ -14,6 +14,7 @@ const claimable = [
 
 require.cache[networkPath] = {
     exports: {
+        networkEvents: new (require('node:events').EventEmitter)(),
         sendMsgAsync: async (_service, method, body) => {
             methods.push(method);
             if (method === 'GetEmailList') {

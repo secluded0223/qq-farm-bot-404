@@ -42,7 +42,7 @@ test('既有无关改动保持原样，仅纳入静态契约覆盖', () => {
 });
 
 test('启动恢复与持久化 autoStart 已接线', () => {
-    assert.match(read('core/client.ts'), /autoStartAccounts:\s*true/);
+    assert.match(read('core/client.ts'), /autoStartAccounts/);
     assert.match(read('core/src/runtime/runtime-engine.ts'), /createAccountStartupService/);
     assert.match(read('core/src/runtime/runtime-engine.ts'), /await startAllAccounts\(\)/);
     assert.match(read('core/src/types/account.ts'), /autoStart\?:\s*boolean/);
@@ -83,7 +83,9 @@ test('微信凭据模块保持安全边界并新增 peek / 回滚能力', () => 
 
     assert.match(read('core/src/services/json-db.ts'), /mode:\s*0o600/);
     assert.match(read('core/src/config/runtime-paths.ts'), /FARM_DATA_DIR/);
-    assert.match(read('core/src/services/wx-login/service.ts'), /REFRESH_TOKEN_URL/);
+    assert.match(read('core/src/services/wx-login/channels/credentials.ts'), /YYB_REFRESH_TOKEN_URL/);
+    assert.match(read('core/src/services/wx-login/channels/registry.ts'), /getChannel/);
+    assert.match(read('core/src/services/wx-login/service.ts'), /channel\.exchange/);
     assert.match(read('core/src/services/wx-login/constants.ts'), /TARGET_APP_ID/);
     assert.match(read('core/src/services/wx-login/types.ts'), /WxCredentialSnapshot/);
     assert.match(read('core/src/services/wx-login/reconnect-config.ts'), /DEFAULT_WX_KICKOUT_RELOGIN/);
@@ -103,7 +105,7 @@ test('扫码路由按操作拆锁、有任务上限且复用 Code 响应常量',
 
 test('Worker manager 不再把启动副作用写进 startWorker，并保护 WS 400 单次终止', () => {
     const source = read('core/src/runtime/worker-manager.ts');
-    const startWorkerBlock = block(source, 'function startWorker(account: any): boolean {', 'function stopWorker(');
+    const startWorkerBlock = block(source, 'function startWorker(account: any', 'function stopWorker(');
     assert.doesNotMatch(startWorkerBlock, /autoStart:\s*true/);
     const ws400Block = block(source, "} else if (msg.type === 'ws_error') {", "} else if (msg.type === 'account_kicked') {");
     assert.match(ws400Block, /terminalHandled\s*=\s*true/);

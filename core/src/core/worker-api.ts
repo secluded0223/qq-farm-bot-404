@@ -7,6 +7,7 @@ export {};
  * 个人页、宠物页打开就要等几十秒。真正需要互斥的写操作在各自服务内已自行加锁。
  */
 const READ_ONLY_PANEL_METHODS: ReadonlySet<string> = new Set([
+    'rawProto',
     'getSchedulers',
     'getAnalytics',
     'getLands',
@@ -44,10 +45,14 @@ const READ_ONLY_PANEL_METHODS: ReadonlySet<string> = new Set([
     'getPetDiaryRecords',
     'getPetDiaryFriend',
     'getTravelActivity',
+    'getTravelTrip',
+    'getTravelMemory',
+    'getTravelInvites',
     'getTravelMap',
     'getTravelDiaries',
     'getTravelPass',
     'getTravelCardHolders',
+    'getTravelCardInbox',
     'getWeatherFriends',
     'getAutumnActivity',
     'getMugeActivity',
@@ -55,6 +60,8 @@ const READ_ONLY_PANEL_METHODS: ReadonlySet<string> = new Set([
     'getShareRewardActivity',
     'getPropsShop',
     'getMallCatalog',
+    'getDecorState',
+    'getPetDecor',
     'getRareShop',
     'getMysteryShop',
     'getCloseFriendOverview',
@@ -292,6 +299,13 @@ export class WorkerApiDispatcher {
                 case 'fertilizeAllOwnLands':
                     result = await require('../services/farm').fertilizeAllOwnLands(args[0], args[1]);
                     break;
+                // 催熟全部：先预览确认化肥消耗，再按 plan 分批执行。
+                case 'previewRipenAll':
+                    result = await require('../services/farm/ripen-all').previewRipenAll();
+                    break;
+                case 'ripenAllStep':
+                    result = await require('../services/farm/ripen-all').ripenAllStep(args[0], Number(args[1]) || 0);
+                    break;
                 case 'buyFertilizer': {
                     const fertilizerType = args[0] || 'organic';
                     const fertilizerCount = Number(args[1]) || 0;
@@ -468,6 +482,40 @@ export class WorkerApiDispatcher {
                 case 'getTravelActivity':
                     result = await require('../services/activity-center').getTravelActivity();
                     break;
+                case 'getTravelTrip':
+                    result = await require('../services/activity-center').getTravelTrip();
+                    break;
+                case 'getTravelMemory':
+                    result = await require('../services/activity-center').getTravelMemory();
+                    break;
+                case 'getTravelInvites':
+                    result = await require('../services/activity-center').getTravelInvites();
+                    break;
+                case 'getTravelCardInbox':
+                    result = await require('../services/activity-center').getTravelCardInbox();
+                    break;
+                // 明信片社交：赠卡 / 求卡 / 收取赠卡 / 同意 / 谢绝 / 标已读（CardBookService）
+                case 'giftTravelCard':
+                    result = await require('../services/activity-center').giftTravelCard(undefined, args[0], args[1]);
+                    break;
+                case 'requestTravelCard':
+                    result = await require('../services/activity-center').requestTravelCard(undefined, args[0], args[1]);
+                    break;
+                case 'claimTravelCardGift':
+                    result = await require('../services/activity-center').claimTravelCardGift(undefined, args[0]);
+                    break;
+                case 'agreeTravelCardRequest':
+                    result = await require('../services/activity-center').agreeTravelCardRequest(undefined, args[0]);
+                    break;
+                case 'declineTravelCardRequest':
+                    result = await require('../services/activity-center').declineTravelCardRequest(undefined, args[0]);
+                    break;
+                case 'markTravelCardsRead':
+                    result = await require('../services/activity-center').markTravelCardsRead(undefined, args[0]);
+                    break;
+                case 'claimBookProgressReward':
+                    result = await require('../services/activity-center').claimBookProgressReward(undefined, args[0]);
+                    break;
                 case 'getTravelMap':
                     result = await require('../services/activity-center').getTravelMap();
                     break;
@@ -491,9 +539,6 @@ export class WorkerApiDispatcher {
                     break;
                 case 'acceptTravelInvite':
                     result = await require('../services/activity-center').acceptTravelInvite(undefined, args[0]);
-                    break;
-                case 'refuseTravelInvite':
-                    result = await require('../services/activity-center').refuseTravelInvite(undefined, args[0]);
                     break;
                 case 'claimTravelInitialItem':
                     result = await require('../services/activity-center').claimTravelInitialItem();
@@ -582,6 +627,49 @@ export class WorkerApiDispatcher {
                 case 'purchaseMysteryOffer':
                     result = await require('../services/commerce').purchaseMysteryOffer(args[0]);
                     break;
+                case 'getDecorState':
+                    result = await require('../services/skin-shop').getDecorState();
+                    break;
+                case 'getPetDecor':
+                    result = await require('../services/skin-shop').getPetDecor();
+                    break;
+                case 'equipSkin':
+                    result = await require('../services/skin-shop').equipSkin(args[0], args[1]);
+                    break;
+                case 'buyShopGoods':
+                    result = await require('../services/skin-shop').buyShopGoods(args[0], args[1], args[2], args[3]);
+                    break;
+                case 'rawProto': {
+                    // 调试抓包：在持有连接的 worker 线程裸发任意协议，返回原始回包 hex。
+                    const { sendMsgAsync } = require('../utils/network');
+                    const service = String((args && args[0]) || '');
+                    const methodName = String((args && args[1]) || '');
+                    const hex = String((args && args[2]) || '').replace(/[^0-9a-fA-F]/g, '');
+                    const timeoutMs = Math.min(Math.max(Number(args && args[3]) || 20000, 1000), 60000);
+                    if (!service || !methodName) throw new Error('rawProto: 缺少 service/method');
+                    const body = Buffer.from(hex, 'hex');
+                    let reply: Buffer = Buffer.alloc(0);
+                    let serverErrorCode = 0;
+                    let serverErrorMessage = '';
+                    try {
+                        const sent = await sendMsgAsync(service, methodName, body, timeoutMs);
+                        reply = Buffer.from((sent && sent.body) || []);
+                        serverErrorCode = Number((sent && sent.meta && sent.meta.error_code) || 0);
+                    } catch (e: any) {
+                        if (e && e.name === 'GatewayError') {
+                            serverErrorCode = Number(e.code) || 0;
+                            serverErrorMessage = String(e.errorMessage || '');
+                        } else {
+                            throw e;
+                        }
+                    }
+                    result = {
+                        service, method: methodName, sentLen: body.length, sentHex: body.toString('hex'),
+                        replyLen: reply.length, replyHex: reply.toString('hex'), replyB64: reply.toString('base64'),
+                        serverErrorCode, serverErrorMessage,
+                    };
+                    break;
+                }
                 case 'getSchedulers':
                     result = d.getSchedulerRegistrySnapshot();
                     break;

@@ -24,7 +24,6 @@ FROM pnpm-base AS workspace-deps
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
 COPY core/package.json ./core/
 COPY web/package.json ./web/
-COPY packages/session-contract/package.json ./packages/session-contract/
 
 RUN --mount=type=cache,id=qq-farm-pnpm-store,target=/pnpm/store,sharing=locked \
     pnpm install --frozen-lockfile
@@ -38,9 +37,6 @@ RUN pnpm -C web build
 
 FROM workspace-deps AS core-builder
 
-COPY packages/session-contract ./packages/session-contract
-RUN pnpm -C packages/session-contract build
-COPY tools/record-build.cjs ./tools/
 COPY core ./core
 RUN pnpm -C core build:ts
 
@@ -51,7 +47,6 @@ FROM pnpm-base AS prod-deps
 COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
 COPY core/package.json ./core/
 COPY web/package.json ./web/
-COPY packages/session-contract/package.json ./packages/session-contract/
 
 RUN --mount=type=cache,id=qq-farm-pnpm-store,target=/pnpm/store,sharing=locked \
     pnpm -C core install --prod --frozen-lockfile
@@ -75,9 +70,6 @@ COPY --from=prod-deps /app/core/node_modules ./node_modules/
 COPY --from=prod-deps /app/package.json ../package.json
 COPY --from=prod-deps /app/core/package.json ./package.json
 
-COPY --from=core-builder /app/packages/session-contract/package.json ../packages/session-contract/package.json
-COPY --from=core-builder /app/packages/session-contract/dist ../packages/session-contract/dist
-COPY --from=core-builder /app/core/src/activity-data ./src/activity-data
 COPY --from=core-builder /app/core/client.js ./client.js
 COPY --from=core-builder /app/core/dist ./dist
 COPY --from=core-builder /app/core/src/gameConfig ./src/gameConfig
@@ -94,6 +86,6 @@ VOLUME ["/app/core/data"]
 EXPOSE 3007
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
-    CMD wget -q --spider http://localhost:3007/api/game-version || exit 1
+    CMD wget -q --spider http://127.0.0.1:3007/api/game-version || exit 1
 
 CMD ["node", "client.js"]

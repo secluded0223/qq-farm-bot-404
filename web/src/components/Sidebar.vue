@@ -402,6 +402,15 @@ async function handleLogout() {
           </button>
         </span>
         <div class="flex shrink-0 items-center gap-2">
+          <a
+            href="https://github.com/muyuewang/qq-farm-bot-404"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="flex shrink-0 items-center justify-center rounded px-1.5 py-0.5 transition-opacity hover:opacity-70"
+            title="项目主页"
+          >
+            <div class="i-carbon-logo-github text-sm" />
+          </a>
           <button
             class="flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 transition-opacity disabled:opacity-40 hover:opacity-70"
             :disabled="logoutLoading"

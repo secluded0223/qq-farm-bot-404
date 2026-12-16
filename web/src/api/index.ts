@@ -25,7 +25,8 @@ api.interceptors.request.use((config) => {
     config.headers['x-admin-token'] = token
   }
   const accountId = accountIdRef.value
-  if (accountId) {
+  const requestedAccountId = config.headers.get('x-account-id')
+  if (accountId && !requestedAccountId) {
     config.headers['x-account-id'] = accountId
   }
   return config
@@ -43,40 +44,12 @@ api.interceptors.response.use((response) => {
   const toast = useToastStore()
 
   if (error.response) {
-    const payload = error.response.data || {}
-    const errorType = String(payload.errorType || '')
     if (error.response.status === 401) {
-      // 登录页和注册页本来就是「没有 token」的状态：页面初始化会去拉 /api/settings
-      // 这类公开配置，401 是预期内的，不能据此把人踢走，否则注册页永远打不开。
-      const publicPath = ['/login', '/register'].some(path => window.location.pathname.startsWith(path))
-      if (!publicPath) {
+      if (!window.location.pathname.includes('/login')) {
         tokenRef.value = ''
         window.location.href = '/login'
-        // 租户被停用也是 401，但原因是停用而不是会话过期，提示要说清楚。
-        toast.warning(errorType === 'TENANT_DISABLED'
-          ? String(payload.error || '该用户已停用，请联系平台管理员')
-          : '登录已过期，请重新登录')
+        toast.warning('登录已过期，请重新登录')
       }
-    }
-    else if (error.response.status === 403) {
-      // 多租户下的 403 都有明确语义，直接把后端文案透出来，别再盖成「请求失败」。
-      const message = String(payload.error || '')
-      if (errorType === 'SUBSCRIPTION_REQUIRED')
-        toast.warning(message || '请先订阅套餐后再操作')
-      else if (errorType === 'TENANT_READ_ONLY')
-        toast.warning(message || '用户已到期，当前为只读状态，请续费后操作')
-      else if (errorType === 'QUOTA_EXCEEDED')
-        toast.warning(message || '已达账号上限，请升级套餐')
-      else if (errorType === 'TENANT_DISABLED')
-        toast.error(message || '该用户已停用')
-      else
-        toast.error(message || '没有权限执行该操作')
-    }
-    else if (error.response.status === 404 && errorType === 'ACCOUNT_NOT_FOUND') {
-      toast.error(String(payload.error || '账号不存在'))
-    }
-    else if (error.response.status === 503 && errorType === 'PAYMENT_NOT_CONFIGURED') {
-      toast.warning(String(payload.error || '支付通道尚未接入，请联系管理员开通'))
     }
     else if (error.response.status >= 500) {
       const backendError = String(error.response.data?.error || error.response.data?.message || '')

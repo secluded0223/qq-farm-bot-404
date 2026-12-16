@@ -21,6 +21,13 @@ interface DataProviderOptions {
     startWorker: (account: any) => boolean;
     stopWorker: (accountId: string) => void;
     restartWorker: (account: any) => void;
+    onManualStart?: (accountId: string) => void;
+    onManualStop?: (accountId: string) => void;
+    onAccountDeleted?: (accountId: string) => void;
+    onWxCredentialBound?: (accountId: string, status: any) => void;
+    onWxReloginConfigChanged?: () => void;
+    getWxRecoveryStatus?: (accountId: string) => any;
+    prepareAccountForStart?: (accountId: string, options?: any) => Promise<any | null>;
 }
 
 function createDataProvider(options: DataProviderOptions) {
@@ -42,7 +49,60 @@ function createDataProvider(options: DataProviderOptions) {
         startWorker,
         stopWorker,
         restartWorker,
+        onManualStart,
+        onManualStop,
+        onAccountDeleted,
+        onWxCredentialBound,
+        onWxReloginConfigChanged,
+        getWxRecoveryStatus,
+        prepareAccountForStart,
     } = options;
+
+    // 启动/重启需要先异步换 Code；每次操作带序号，等待期间用户停止时迟到结果不得覆盖停止意图。
+    const startIntent = new Map<string, number>();
+
+    function nextIntent(accountId: string): number {
+        const key = String(accountId || '');
+        const next = (startIntent.get(key) || 0) + 1;
+        startIntent.set(key, next);
+        return next;
+    }
+
+    function isCurrentIntent(accountId: string, value: number): boolean {
+        return (startIntent.get(String(accountId || '')) || 0) === value;
+    }
+
+    /**
+     * 启动/重启前准备：微信账号走上游启动服务用长凭据换新 Code；
+     * QQ 账号保留本地免扫码重签逻辑（尽力而为，失败不阻断启动）。
+     */
+    async function prepareForStart(account: any, accountId: string, freshCode: boolean, failureMessage: string): Promise<any> {
+        const platform = String(account?.platform || '');
+        if (platform === 'qq') {
+            await refreshQqCodeBeforeStart(account, accountId);
+            return account;
+        }
+        if (typeof prepareAccountForStart !== 'function') return account;
+        const prepared = await prepareAccountForStart(accountId, { freshCode });
+        if (!prepared) throw new Error(failureMessage);
+        return prepared;
+    }
+
+    async function refreshQqCodeBeforeStart(account: any, accountId: string): Promise<void> {
+        const name = String(account?.name || accountId);
+        if (!accountId) return;
+        try {
+            const { tryRefreshQqGameCode } = require('../services/qq-credential');
+            const result = await tryRefreshQqGameCode(accountId);
+            if (result.ok) {
+                addAccountLog('auto_code_refresh', `账号 ${name} 启动前已自动重签 QQ Code`, accountId, name, { reason: 'manual_start' });
+            } else {
+                addAccountLog('auto_code_refresh_failed', `账号 ${name} 未能自动重签 QQ Code（${result.error || '未知原因'}），将用已保存的 Code 启动；若提示 Code 失效请重新扫码或填写新 Code`, accountId, name, { reason: 'manual_start' });
+            }
+        } catch (error: any) {
+            addAccountLog('auto_code_refresh_failed', `账号 ${name} 启动前续期 Code 异常: ${error?.message || error}，尝试用现有 Code 启动`, accountId, name, { reason: 'manual_start' });
+        }
+    }
 
     function getStoredAccountsList(): any[] {
         const data = getAccounts();
@@ -60,42 +120,11 @@ function createDataProvider(options: DataProviderOptions) {
         return findAccountByRef(getStoredAccountsList(), accountRef);
     }
 
-    /**
-     * 启动前换新鲜 Code。
-     *
-     * 游戏 Code 是一次性的，账号停止后旧值大概率已被消费，直接启动会被网关拒；
-     * 微信账号先用 loginBuffer / refreshtoken 换新 Code，QQ 账号尽力免扫码重签，
-     * 两者失败都只记日志并回退到已保存的 Code，不阻断启动。
-     */
-    async function refreshCodeBeforeStart(account: any, accountId: string): Promise<void> {
-        const platform = String(account?.platform || '');
-        const name = String(account?.name || accountId);
-        if (!accountId) return;
-        try {
-            if (platform === 'wx') {
-                const { ensureFreshGameCode } = require('../services/wx-credential');
-                const result = await ensureFreshGameCode(accountId);
-                if (result.ok) {
-                    addAccountLog('auto_code_refresh', `账号 ${result.accountName} 启动前已自动续期 Code`, accountId, result.accountName, { reason: 'manual_start' });
-                } else {
-                    addAccountLog('auto_code_refresh_failed', `账号 ${name} 启动前续期 Code 失败: ${result.error || '未知原因'}，尝试用现有 Code 启动`, accountId, name, { reason: 'manual_start' });
-                }
-            } else if (platform === 'qq') {
-                const { tryRefreshQqGameCode } = require('../services/qq-credential');
-                const result = await tryRefreshQqGameCode(accountId);
-                if (result.ok) {
-                    addAccountLog('auto_code_refresh', `账号 ${name} 启动前已自动重签 QQ Code`, accountId, name, { reason: 'manual_start' });
-                } else {
-                    addAccountLog('auto_code_refresh_failed', `账号 ${name} 未能自动重签 QQ Code（${result.error || '未知原因'}），将用已保存的 Code 启动；若提示 Code 失效请重新扫码或填写新 Code`, accountId, name, { reason: 'manual_start' });
-                }
-            }
-        } catch (error: any) {
-            addAccountLog('auto_code_refresh_failed', `账号 ${name} 启动前续期 Code 异常: ${error?.message || error}，尝试用现有 Code 启动`, accountId, name, { reason: 'manual_start' });
-        }
-    }
-
     return {
         resolveAccountId: (accountRef: string) => resolveAccountRefId(accountRef),
+        // 调试抓包：把裸发协议请求转发到指定账号的 worker（那里持有游戏连接）。
+        rawProto: (accountRef: string, service: string, method: string, payloadHex: string, timeoutMs: number) =>
+            callWorkerApi(resolveAccountRefId(accountRef), 'rawProto', service, method, payloadHex, timeoutMs),
 
         getStatus: (accountRef: string) => {
             const accountId = resolveAccountRefId(accountRef);
@@ -336,11 +365,39 @@ function createDataProvider(options: DataProviderOptions) {
         operateAutumnActivity: (accountRef: string, key: string, action: string, input: unknown) => callWorkerApi(resolveAccountRefId(accountRef), 'operateAutumnActivity', key, action, input),
         // 川蜀纪行 · 宠物旅行
         getTravelActivity: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelActivity'),
+        /** 分区刷新：只发当前 tab 需要的只读请求 */
+        getTravelTrip: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelTrip'),
+        getTravelMemory: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelMemory'),
+        getTravelInvites: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelInvites'),
         getTravelMap: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelMap'),
         getTravelDiaries: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelDiaries'),
         getTravelPass: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelPass'),
         getTravelCardHolders: (accountRef: string, cardId: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'getTravelCardHolders', cardId)
+        ),
+        /** 明信片社交（CardBookService）：收件箱与赠卡/求卡/收赠卡/同意/谢绝/标已读 */
+        getTravelCardInbox: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getTravelCardInbox'),
+        giftTravelCard: (accountRef: string, uid: unknown, cardId: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'giftTravelCard', uid, cardId)
+        ),
+        requestTravelCard: (accountRef: string, uid: unknown, cardId: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'requestTravelCard', uid, cardId)
+        ),
+        claimTravelCardGift: (accountRef: string, message: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelCardGift', message)
+        ),
+        agreeTravelCardRequest: (accountRef: string, message: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'agreeTravelCardRequest', message)
+        ),
+        declineTravelCardRequest: (accountRef: string, message: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'declineTravelCardRequest', message)
+        ),
+        markTravelCardsRead: (accountRef: string, ids: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'markTravelCardsRead', ids)
+        ),
+        /** 四川图鉴进度奖励：target 是档位门槛（5/10/20/30/40） */
+        claimBookProgressReward: (accountRef: string, target: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'claimBookProgressReward', target)
         ),
         claimTravelPass: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelPass'),
         placeTravelItem: (accountRef: string, input: unknown) => (
@@ -351,9 +408,6 @@ function createDataProvider(options: DataProviderOptions) {
         ),
         acceptTravelInvite: (accountRef: string, uid: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'acceptTravelInvite', uid)
-        ),
-        refuseTravelInvite: (accountRef: string, uid: unknown) => (
-            callWorkerApi(resolveAccountRefId(accountRef), 'refuseTravelInvite', uid)
         ),
         claimTravelInitialItem: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelInitialItem'),
         claimTravelLetter: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'claimTravelLetter'),
@@ -379,6 +433,17 @@ function createDataProvider(options: DataProviderOptions) {
             callWorkerApi(resolveAccountRefId(accountRef), 'purchaseMallProduct', goodsId, count, slotType, expectedPrice)
         ),
         getRareShop: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getRareShop'),
+        /** 场景装扮：已拥有 + 已装备 + 道具店在售装扮 + 活动限时获取 */
+        getDecorState: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getDecorState'),
+        /** 宠物装扮：宠物店在售时装 + 活动限时时装（不含犬只与食物） */
+        getPetDecor: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getPetDecor'),
+        equipSkin: (accountRef: string, skinId: unknown, slotType: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'equipSkin', skinId, slotType)
+        ),
+        /** 通用商店购买（装扮商店用）：写前由 worker 复核价格与限购 */
+        buyShopGoods: (accountRef: string, shopId: unknown, goodsId: unknown, expectedPrice: unknown, count: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'buyShopGoods', shopId, goodsId, expectedPrice, count)
+        ),
         refreshRareShop: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'refreshRareShop'),
         purchaseRareShop: (accountRef: string, index: unknown, count: unknown, expected?: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'purchaseRareShop', index, count, expected)
@@ -435,6 +500,8 @@ function createDataProvider(options: DataProviderOptions) {
 
             copyIfPresent('plantingStrategy');
             if (!Object.hasOwn(snapshot, 'plantingStrategy')) copyIfPresent('strategy', 'plantingStrategy');
+            copyIfPresent('prioritize2x2Crops');
+            copyIfPresent('prioritizeGrowthTasks');
             copyIfPresent('preferredSeedId');
             if (!Object.hasOwn(snapshot, 'preferredSeedId')) copyIfPresent('seedId', 'preferredSeedId');
             for (const key of [
@@ -442,6 +509,7 @@ function createDataProvider(options: DataProviderOptions) {
                 'intervals',
                 'friendQuietHours',
                 'stealDelaySeconds',
+                'stealMatureDelayMinutes',
                 'plantOrderRandom',
                 'plantDelaySeconds',
                 'fertilizerBuyOrganicCount',
@@ -451,6 +519,9 @@ function createDataProvider(options: DataProviderOptions) {
                 'fertilizerBuyCheckIntervalMinutes',
                 'emailClaimHour',
                 'bagSeedPriority',
+                'bagSeedKnownIds',
+                'goldenBugKeepCount',
+                'goldenBugRoundLimit',
                 'bagSeedMultiLandReservationEnabled',
                 'bagSeedLandTypes',
                 'bagSeedFallbackStrategy',
@@ -557,7 +628,7 @@ function createDataProvider(options: DataProviderOptions) {
             return data;
         },
 
-        startAccount: async (accountRef: string) => {
+        startAccount: async (accountRef: string, startOptions: any = {}) => {
             const accountId = resolveAccountRefId(accountRef);
             const acc = findAccountByAnyRef(accountId || accountRef);
             if (!acc) return false;
@@ -568,9 +639,24 @@ function createDataProvider(options: DataProviderOptions) {
                 accounts: (getStoredAccountsList() || []) as any[],
             });
             if (!check.ok) return false;
-            await refreshCodeBeforeStart(acc, String(accountId || acc.id || ''));
-            const latest = findAccountByAnyRef(accountId || accountRef) || acc;
-            startWorker(latest);
+            const targetId = accountId || String(acc.id || '');
+            const intent = nextIntent(targetId);
+            // 先完成启动前准备再落盘状态：准备失败时账号不应被误标记为自动启动，
+            // 也不应提前取消已经排好的自动连回。
+            const prepared = await prepareForStart(
+                acc,
+                targetId,
+                startOptions.freshCode === true,
+                '微信账号启动前自动换 Code 失败，请检查网络或重新扫码一次',
+            );
+            if (!isCurrentIntent(targetId, intent) || workers[targetId]) return true;
+            if (typeof onManualStart === 'function') onManualStart(targetId);
+            // 只有 Worker 真正拉起后才落盘自动启动标记；startWorker 抛错或返回 false 时
+            // 账号保持未启用，避免下次服务重启按错误状态自动恢复。
+            const started = startWorker(prepared);
+            if (started !== false && typeof store.addOrUpdateAccount === 'function') {
+                store.addOrUpdateAccount({ id: targetId, autoStart: true });
+            }
             return true;
         },
 
@@ -578,17 +664,54 @@ function createDataProvider(options: DataProviderOptions) {
             const accountId = resolveAccountRefId(accountRef);
             const acc = findAccountByAnyRef(accountId || accountRef);
             if (!acc) return false;
-            if (accountId) stopWorker(accountId);
+            const targetId = accountId || String(acc.id || '');
+            nextIntent(targetId);
+            if (typeof store.addOrUpdateAccount === 'function') {
+                store.addOrUpdateAccount({ id: targetId, autoStart: false });
+            }
+            if (typeof onManualStop === 'function') onManualStop(targetId);
+            if (targetId) stopWorker(targetId);
             return true;
         },
 
-        restartAccount: (accountRef: string) => {
+        restartAccount: async (accountRef: string, restartOptions: any = {}) => {
             const accountId = resolveAccountRefId(accountRef);
             const acc = findAccountByAnyRef(accountId || accountRef);
             if (!acc) return false;
-            restartWorker(acc);
+            const targetId = accountId || String(acc.id || '');
+            const intent = nextIntent(targetId);
+            // 与手动启动一致：重启微信账号同样要用长凭据换全新 Code，绝不重放旧 Code。
+            const prepared = await prepareForStart(
+                acc,
+                targetId,
+                restartOptions.freshCode === true,
+                '微信账号重启前自动换 Code 失败，请检查网络或重新扫码一次',
+            );
+            if (!isCurrentIntent(targetId, intent)) return true;
+            if (typeof onManualStart === 'function') onManualStart(targetId);
+            // restartWorker 是同步触发，不会抛出；仅在调用后持久化，与 startAccount 保持一致。
+            restartWorker(prepared);
+            if (typeof store.addOrUpdateAccount === 'function') {
+                store.addOrUpdateAccount({ id: targetId, autoStart: true });
+            }
             return true;
         },
+
+        onWxCredentialBound: (accountId: string, status: any) => {
+            if (typeof onWxCredentialBound === 'function') onWxCredentialBound(accountId, status);
+        },
+
+        onWxAccountDeleted: (accountId: string) => {
+            if (typeof onAccountDeleted === 'function') onAccountDeleted(accountId);
+        },
+
+        onWxReloginConfigChanged: () => {
+            if (typeof onWxReloginConfigChanged === 'function') onWxReloginConfigChanged();
+        },
+
+        getWxRecoveryStatus: (accountId: string) => (
+            typeof getWxRecoveryStatus === 'function' ? getWxRecoveryStatus(accountId) : null
+        ),
 
         isAccountRunning: (accountRef: string) => {
             const accountId = resolveAccountRefId(accountRef);

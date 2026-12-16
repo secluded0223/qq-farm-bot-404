@@ -9,7 +9,12 @@ export {};
 const store = require('../../models/store');
 const { addOrUpdateAccount, deleteAccount } = store;
 const { findAccountByRef } = require('../../services/account-resolver');
+const { resolveAccountSaveIntent } = require('../../services/account-save-intent');
+const { bindWxCredentialFromCode, peekWxCredentialOpenid } = require('../../services/wx-login/credential-binding');
+const { wxCredentialStore } = require('../../services/wx-login/credential-store');
+const { DEFAULT_WX_KICKOUT_RELOGIN } = require('../../services/wx-login/reconnect-config');
 const { updateRuntimeConfig, getRuntimeConfig, getDefaultSystemConfig, getDevicePresets, getTimeZoneOptions } = require('../../config/config');
+const { formatSystemDateTime24 } = require('../../utils/utils');
 const { readLedger } = require('../../services/currency-ledger');
 const { readFarmLedger, readRanchLedger } = require('../../services/operation-ledger');
 
@@ -29,9 +34,16 @@ const tenantsStore = require('../../models/store/tenants');
 function publicAccount(account: any): any {
     if (!account || typeof account !== 'object') return account;
     const { code, refreshtoken, accesstoken, loginBuffer, ...rest } = account;
+    let hasWxCredential = !!String(refreshtoken || '').trim();
+    if (!hasWxCredential && account.id) {
+        try {
+            const status = wxCredentialStore.describe(account.id);
+            hasWxCredential = !!status?.bound && !!status?.credentialReady;
+        } catch { /* 凭据文件异常时按无凭据展示 */ }
+    }
     return {
         ...rest,
-        hasWxCredential: !!String(refreshtoken || '').trim(),
+        hasWxCredential,
     };
 }
 
@@ -56,28 +68,6 @@ function assertCredentialUnique(accounts: any[], uin: string, wxid: string, exce
  * 微信扫码流程里，后端在签发 Code 时暂存了滚动凭证。
  * 账号提交时按 uin(openid) 取回并挂到账号上，后续启动/保活才有东西可续。
  */
-function attachScanCredential(body: any): any {
-    const payload = body && typeof body === 'object' ? body : {};
-    if (String(payload.platform || '') !== 'wx') return payload;
-    if (!String(payload.code || '').trim()) return payload;
-    const ref = payload.uin || payload.qq || payload.wxid || payload.openid;
-    if (!ref) return payload;
-    try {
-        const { takeScanCredential } = require('../../services/wx-credential');
-        const credential = takeScanCredential(ref);
-        if (!credential) return payload;
-        return {
-            ...payload,
-            refreshtoken: credential.refreshtoken,
-            accesstoken: credential.accesstoken,
-            loginBuffer: credential.loginBuffer,
-            expires_in: credential.expires_in,
-            expires_at: credential.expires_at,
-        };
-    } catch {
-        return payload;
-    }
-}
 
 function mountAccountRoutes(app: Application, ctx: AdminContext): void {
 
@@ -125,7 +115,7 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
         }
     });
 
-    app.post('/api/accounts', (req: Request, res: Response) => {
+    app.post('/api/accounts', async (req: Request, res: Response) => {
         try {
             const rawBody = (req.body && typeof req.body === 'object') ? req.body : {};
             const requestedName = typeof rawBody.name === 'string' ? rawBody.name.trim() : '';
@@ -134,12 +124,39 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                 return res.status(400).json({ ok: false, error: '账号备注不能为空' });
             }
             const visibleAccounts = getScopedAccountList(ctx, req);
-            const remarkMatchedAccount = !body.id && requestedName
-                ? visibleAccounts.find((account: any) => String(account.name || '').trim() === requestedName)
-                : null;
-            const isRemarkRelogin = !!remarkMatchedAccount;
-            const updateRef = body.id || (remarkMatchedAccount && remarkMatchedAccount.id) || '';
-            const isUpdate = !!updateRef;
+            // 备注名可重复，不能当作账号身份键；重新登录只认显式 id 或平台内的稳定身份。
+            // 微信扫码的 openid 从后端交接凭据读取（前端拿不到长凭据），QQ 有 uin/gid 时同样参与判重。
+            const credentialOpenid = String(peekWxCredentialOpenid(body.code) || '').trim();
+            const identityOf = (account: any) => {
+                const id = String((account && account.id) || '');
+                let openid = String((account && account.openid) || (account && account.wxid) || '').trim();
+                if (!openid && id) {
+                    try {
+                        openid = String(wxCredentialStore.get(id)?.openid || '').trim();
+                    } catch { openid = ''; }
+                }
+                return {
+                    platform: account && account.platform,
+                    gid: account && account.gid,
+                    openid,
+                    uin: (account && (account.uin || account.qq)) || '',
+                };
+            };
+            const saveIntent = resolveAccountSaveIntent({
+                requestedId: body.id,
+                requestedName,
+                accounts: visibleAccounts,
+                identity: {
+                    platform: body.platform,
+                    gid: body.gid,
+                    openid: credentialOpenid || body.openid || body.wxid,
+                    uin: body.uin,
+                    qq: body.qq,
+                },
+                identityOf,
+            });
+            const updateRef = saveIntent.updateId;
+            const isUpdate = saveIntent.isUpdate;
 
             const resolvedUpdateId = isUpdate ? resolveAccId(ctx, updateRef, req) : '';
             if (isUpdate && !resolvedUpdateId) {
@@ -163,6 +180,7 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             if (!isUpdate && targetTenantId) {
                 assertQuota(targetTenantId, countTenantAccounts(targetTenantId, getAccountList(ctx)));
             }
+            if (credentialOpenid && !String(body.wxid || '').trim()) body.wxid = credentialOpenid;
             assertCredentialUnique(
                 getAccountList(ctx),
                 String(body.uin || ''),
@@ -170,11 +188,20 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                 isUpdate ? resolvedUpdateId : '',
             );
 
-            const basePayload: any = isUpdate ? { ...body, id: resolvedUpdateId } : { ...body };
-            if (!isUpdate && targetTenantId) basePayload.tenantId = targetTenantId;
-            // 扫码时后端暂存了 refreshtoken 等续期凭证；账号真正入库时挂上去，之后才能自动续签。
-            // 只在带 code 的登录动作里挂，避免单纯改备注时多出字段。
-            const payload = attachScanCredential(basePayload);
+            const payload: any = isUpdate ? { ...body, id: resolvedUpdateId || String(updateRef) } : { ...body };
+            if (!isUpdate && targetTenantId) payload.tenantId = targetTenantId;
+            const existingAccount = isUpdate
+                ? (ctx.provider.getAccounts().accounts || []).find((item: any) => String(item && item.id) === String(payload.id)) || null
+                : null;
+            if (saveIntent.match === 'identity') {
+                // 同一游戏账号重新登录：保留用户自己起的备注，只更新凭据与身份字段。
+                if (existingAccount && existingAccount.name) payload.name = existingAccount.name;
+                if (saveIntent.identity.openid) payload.openid = saveIntent.identity.openid;
+                if (saveIntent.identity.gid) payload.gid = saveIntent.identity.gid;
+            } else if (!isUpdate && saveIntent.identity.openid) {
+                // 新建微信账号时把 openid 落库，下次扫码才能按身份判重而不是靠备注名。
+                payload.openid = saveIntent.identity.openid;
+            }
             let wasRunning = false;
             if (isUpdate && ctx.provider.isAccountRunning) {
                 wasRunning = ctx.provider.isAccountRunning(payload.id);
@@ -182,48 +209,93 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
 
             // 检查是否仅修改了备注信息
             let onlyRemarkChanged = false;
-            if (isUpdate) {
-                const oldAccounts = ctx.provider.getAccounts();
-                const oldAccount = oldAccounts.accounts.find((a: any) => a.id === payload.id);
-                if (oldAccount) {
-                    // 检查 payload 中是否只包含 id 和 name 字段
-                    const payloadKeys = Object.keys(payload);
-                    const onlyIdAndName = payloadKeys.length === 2 && payloadKeys.includes('id') && payloadKeys.includes('name');
-                    if (onlyIdAndName) {
-                        onlyRemarkChanged = true;
-                    }
+            if (isUpdate && existingAccount) {
+                const payloadKeys = Object.keys(payload);
+                const onlyIdAndName = payloadKeys.length === 2 && payloadKeys.includes('id') && payloadKeys.includes('name');
+                if (onlyIdAndName) {
+                    onlyRemarkChanged = true;
                 }
             }
 
+            // 新增账号的 ID 由存储层分配，先记录调用前的 ID 集合，用差集定位刚创建的账号，
+            // 不再依赖「新账号一定是数组最后一个」这一位置假设。
+            let knownIds: Set<string> | null = null;
+            if (!isUpdate) {
+                try {
+                    const before = store.getAccounts();
+                    knownIds = new Set((before && Array.isArray(before.accounts) ? before.accounts : [])
+                        .map((item: any) => String((item && item.id) || '')));
+                } catch {
+                    knownIds = null;
+                }
+            }
             const data = addOrUpdateAccount(payload);
+            const createdAccount = knownIds
+                ? (data.accounts || []).find((item: any) => !knownIds!.has(String((item && item.id) || ''))) || null
+                : null;
+            const savedAccountId = isUpdate
+                ? String(payload.id)
+                : String((createdAccount || data.accounts.at(-1) || {}).id || '');
+            const accountName = payload.name || '';
             if (ctx.provider.addAccountLog) {
-                const accountId = isUpdate ? String(payload.id) : String((data.accounts.at(-1) || {}).id || '');
-                const accountName = payload.name || '';
                 ctx.provider.addAccountLog(
                     isUpdate ? 'update' : 'add',
-                    isRemarkRelogin
-                        ? `通过备注重新登录账号: ${accountName || accountId}`
-                        : isUpdate ? `更新账号: ${accountName || accountId}` : `添加账号: ${accountName || accountId}`,
-                    accountId,
+                    isUpdate
+                        ? saveIntent.match === 'identity'
+                            ? `重新登录账号（游戏身份匹配）: ${accountName || savedAccountId}`
+                            : `更新账号: ${accountName || savedAccountId}`
+                        : saveIntent.duplicateName
+                            ? `添加账号（存在同名备注，已创建新账号）: ${accountName || savedAccountId}`
+                            : `添加账号: ${accountName || savedAccountId}`,
+                    savedAccountId,
                     accountName
                 );
             }
-            // 如果是新增，自动启动
-            if (!isUpdate) {
-                const newAcc = data.accounts.at(-1);
-                if (newAcc) void Promise.resolve(ctx.provider.startAccount(newAcc.id)).catch(() => {});
-            } else if (isRemarkRelogin) {
-                // Adding with an existing remark is a relogin operation, including for stopped accounts.
-                ctx.provider.restartAccount(payload.id);
-            } else if (wasRunning && !onlyRemarkChanged) {
-                // 如果是更新，且之前在运行，且不是仅修改备注，则重启
-                ctx.provider.restartAccount(payload.id);
-            } else if (!onlyRemarkChanged && String(payload.code || '').trim()) {
-                // 编辑里重新扫码（带 code）等价于重新登录：账号本来是停的，也要直接拉起来，
-                // 否则用户扫完码还得再点一次「启动」。
-                void Promise.resolve(ctx.provider.startAccount(payload.id)).catch(() => {});
+            // 账号已落盘，凭据绑定和自动启动都属于附加动作；它们失败不能让整个请求失败，
+            // 否则前端重试会重复建号，且一次性 Code 的交接凭据已被消费。
+            const reportFailure = (action: string, error: any) => {
+                if (ctx.provider.addAccountLog) {
+                    ctx.provider.addAccountLog(action, String(error?.message || error), savedAccountId, accountName);
+                }
+            };
+            // 微信扫码产生的长凭据只在后端交接；前端拿到的仍只有一次性 Code。
+            let credentialStatus: any = null;
+            try {
+                credentialStatus = bindWxCredentialFromCode(savedAccountId, payload.code, payload);
+                if (credentialStatus && typeof ctx.provider.onWxCredentialBound === 'function') {
+                    ctx.provider.onWxCredentialBound(savedAccountId, credentialStatus);
+                    if (ctx.provider.addAccountLog) {
+                        ctx.provider.addAccountLog('wx_credential_bound', `账号 ${accountName || savedAccountId} 已启用微信被踢自动连回`, savedAccountId, accountName);
+                    }
+                }
+            } catch (e: any) {
+                reportFailure('wx_credential_bind_failed', new Error(`微信自动连回凭据保存失败，请重新扫码: ${e?.message || String(e)}`));
             }
-            res.json({ ok: true, data });
+            // 如果是新增，自动启动；身份命中已有账号时视作用户重新登录，未运行则拉起。
+            try {
+                if (!isUpdate) {
+                    const newAcc = createdAccount || data.accounts.at(-1);
+                    // 扫码刚拿到的 Code 是全新的，无需再换一次。
+                    if (newAcc) await ctx.provider.startAccount(newAcc.id, { freshCode: true });
+                } else if (wasRunning && !onlyRemarkChanged) {
+                    // 如果是更新，且之前在运行，且不是仅修改备注，则重启
+                    await ctx.provider.restartAccount(payload.id);
+                } else if (!wasRunning && (saveIntent.match === 'identity' || String(payload.code || '').trim())) {
+                    await ctx.provider.startAccount(payload.id, { freshCode: true });
+                }
+            } catch (e: any) {
+                reportFailure('start_failed', new Error(`账号自动启动/重启失败，请手动启动: ${e?.message || String(e)}`));
+            }
+            res.json({
+                ok: true,
+                data,
+                duplicateName: saveIntent.duplicateName,
+                // 前端据此提示「这是同一游戏账号，已更新凭据」，不再依赖备注名判断。
+                match: saveIntent.match,
+                relogin: saveIntent.match === 'identity',
+                matchedAccountId: saveIntent.match === 'identity' ? savedAccountId : '',
+                wxAutoReconnectReady: !!credentialStatus,
+            });
         } catch (e: any) {
             handleApiError(res, e);
         }
@@ -333,6 +405,9 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             const target = findAccountByRef(before.accounts || [], req.params.id);
             ctx.provider.stopAccount(resolvedId);
             const data = deleteAccount(resolvedId);
+            if (typeof ctx.provider.onWxAccountDeleted === 'function') {
+                ctx.provider.onWxAccountDeleted(resolvedId);
+            }
             if (ctx.provider.addAccountLog) {
                 ctx.provider.addAccountLog('delete', `删除账号: ${(target && target.name) || req.params.id}`, resolvedId, target ? target.name : '');
             }
@@ -541,9 +616,8 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                 return res.status(400).json({ ok: false, error: '当前推送渠道需要填写 Token' });
             }
 
-            const now = new Date();
-            const ts = now.toISOString().replace('T', ' ').slice(0, 19);
-            const { sendPushooMessage } = require('../../services/push');
+            const ts = formatSystemDateTime24();
+            const { sendPushooMessage, isPushResultSuccess } = require('../../services/push');
             const ret = await sendPushooMessage({
                 channel,
                 endpoint,
@@ -553,17 +627,14 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
                 content: `${msgBase}\n\n这是一条下线提醒测试消息。\n时间: ${ts}`,
             });
 
-            if (!ret) {
+            if (!ret || typeof ret !== 'object') {
                 return res.status(400).json({ ok: false, error: '推送失败：无返回结果' });
             }
 
-            const isSuccess = ret.ok ||
-                ret.code === 'ok' ||
-                ret.code === '0' ||
-                String(ret.msg || '').includes('成功') ||
-                String(ret.raw?.status || '').toLowerCase() === 'success';
+            // 统一由 push 服务判定成功，避免各渠道业务码（bark 200 / 钉钉 0）判定不一致
+            const isSuccess = ret.ok === true || isPushResultSuccess(ret.raw);
 
-            if (!isSuccess && ret.msg && !String(ret.msg).includes('成功')) {
+            if (!isSuccess) {
                 return res.status(400).json({ ok: false, error: ret.msg || '推送失败', data: ret });
             }
             return res.json({ ok: true, data: ret, message: ret.msg || '推送成功' });
@@ -654,7 +725,7 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
         qqQrLogin: false,
         napCatEndpoint: '',
         napCatSignature: '',
-        wxKickoutRelogin: { enabled: false, delayMinutes: 0, dailyLimit: 5, validUntil: '' },
+        wxKickoutRelogin: DEFAULT_WX_KICKOUT_RELOGIN,
     };
 
     app.get('/api/settings/login-config', (_req: Request, res: Response) => {
@@ -678,40 +749,39 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             const loginSettings = store.setLoginSettings
                 ? store.setLoginSettings(patch)
                 : fallbackLoginSettings;
+            if (Object.hasOwn(patch, 'wxKickoutRelogin') && typeof ctx.provider.onWxReloginConfigChanged === 'function') {
+                ctx.provider.onWxReloginConfigChanged();
+            }
             res.json({ ok: true, data: loginSettings });
         } catch (e: any) {
             handleApiError(res, e);
         }
     });
 
-    // 微信被踢自动连回状态（只读）。当前后端未运行独立的状态机，这里按账号
-    // 实际保存的凭据给出绑定/可用/到期信息，供面板「微信被踢自动连回」卡片展示。
     app.get('/api/settings/wx-reconnect/status', (req: Request, res: Response) => {
         try {
             const accountId = getAccId(ctx, req);
-            const loginSettings: any = store.getLoginSettings ? store.getLoginSettings() : fallbackLoginSettings;
-            const cfg: any = loginSettings.wxKickoutRelogin || fallbackLoginSettings.wxKickoutRelogin;
-            const account: any = getAccountList(ctx).find((item: any) => String(item.id) === String(accountId)) || null;
-            const hasRefresh = !!(account && account.refreshtoken);
-            const expiresAt = Number(account && account.expires_at) || 0;
-            const lastSuccessAt = Number(account && account.wxCredentialRefreshedAt) || 0;
-            const expired = expiresAt > 0 && expiresAt <= Date.now();
+            const status = typeof ctx.provider.getWxRecoveryStatus === 'function'
+                ? ctx.provider.getWxRecoveryStatus(accountId)
+                : null;
             res.json({
                 ok: true,
-                data: {
-                    enabled: cfg.enabled === true,
-                    bound: hasRefresh,
-                    blocked: hasRefresh && expired,
-                    credentialReady: hasRefresh && !expired,
+                data: status || {
+                    enabled: false,
+                    bound: false,
+                    blocked: false,
+                    credentialReady: false,
                     pending: false,
                     nextRunAt: 0,
                     attempts: 0,
                     failures: 0,
-                    expiresAt,
-                    lastSuccessAt,
-                    delayMinutes: cfg.delayMinutes,
-                    dailyLimit: cfg.dailyLimit,
-                    validUntil: cfg.validUntil,
+                    expiresAt: 0,
+                    lastSuccessAt: 0,
+                    provider: '',
+                    autoReconnect: false,
+                    delayMinutes: DEFAULT_WX_KICKOUT_RELOGIN.delayMinutes,
+                    dailyLimit: DEFAULT_WX_KICKOUT_RELOGIN.dailyLimit,
+                    validUntil: DEFAULT_WX_KICKOUT_RELOGIN.validUntil,
                 },
             });
         } catch (e: any) {
@@ -763,11 +833,6 @@ function mountAccountRoutes(app: Application, ctx: AdminContext): void {
             const { serverUrl, clientVersion, wxClientVersion, platform, os, timeZone, deviceInfo, autoCodeRefresh, autoStartAccounts } = req.body || {};
             const saved = store.setSystemConfig({ serverUrl, clientVersion, wxClientVersion, platform, os, timeZone, deviceInfo, autoCodeRefresh, autoStartAccounts });
             updateRuntimeConfig(saved);
-            // 保活配置改动后重新校准定时器，避免沿用旧的计时基准。
-            if (autoCodeRefresh !== undefined) {
-                const { applyWxKeepAliveConfig } = require('../../services/wx-keepalive');
-                applyWxKeepAliveConfig();
-            }
             if (ctx.provider && typeof ctx.provider.broadcastConfig === 'function') {
                 ctx.provider.broadcastConfig('');
             }

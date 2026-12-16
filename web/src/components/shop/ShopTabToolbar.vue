@@ -1,53 +1,56 @@
 <script setup lang="ts">
 import BaseButton from '@/components/ui/BaseButton.vue'
 
-type ToolbarTab = { value: string, label: string }
+type ShopTab = 'seed' | 'decoration' | 'mystery' | 'rare' | 'skin' | 'petDecor'
 
-const props = withDefaults(defineProps<{
-  tab: string
-  ascending?: boolean
+defineProps<{
+  tab: ShopTab
+  ascending: boolean
   loading: boolean
   disabled: boolean
-  tabs?: readonly ToolbarTab[]
-  showSort?: boolean
-  sortEnabled?: boolean
-}>(), {
-  ascending: true,
-  tabs: undefined,
-  showSort: true,
-  sortEnabled: undefined,
-})
+}>()
 
 const emit = defineEmits<{
-  (e: 'update:tab', value: string): void
+  (e: 'update:tab', value: ShopTab): void
   (e: 'toggleAscending'): void
   (e: 'refresh'): void
 }>()
 
-const defaultTabs: readonly ToolbarTab[] = [
-  { value: 'seed', label: '种子商店' },
-  { value: 'decoration', label: '道具商店' },
-  { value: 'rare', label: '稀有商店' },
-  { value: 'mystery', label: '神秘商人' },
+const L = {
+  seed: '\u79CD\u5B50\u5546\u5E97',
+  decoration: '\u9053\u5177\u5546\u5E97',
+  mystery: '\u795E\u79D8\u5546\u4EBA',
+  rare: '\u7A00\u6709\u5546\u5E97',
+  asc: '\u7B49\u7EA7\u5347\u5E8F',
+  desc: '\u7B49\u7EA7\u964D\u5E8F',
+  sort: '\u6392\u5E8F',
+  refresh: '\u5237\u65B0',
+}
+
+const tabs: Array<{ value: ShopTab, label: string }> = [
+  { value: 'seed', label: L.seed },
+  { value: 'decoration', label: L.decoration },
+  { value: 'skin', label: '场景装扮' },
+  { value: 'petDecor', label: '宠物装扮' },
+  { value: 'rare', label: L.rare },
+  { value: 'mystery', label: L.mystery },
 ]
 
 function tabClasses(active: boolean) {
-  return active
-    ? 'text-white shadow-sm'
-    : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700'
+  return active ? 'is-active' : ''
 }
 </script>
 
 <template>
   <div class="min-w-0 w-full flex flex-wrap items-center gap-2 xl:w-auto xl:justify-end">
     <div class="max-w-full min-w-0 w-full flex-none overflow-x-auto pb-1 xl:w-auto">
-      <div class="h-9 min-w-max inline-flex overflow-hidden border border-gray-200 rounded-lg bg-white p-0.5 dark:border-gray-700 dark:bg-gray-800">
+      <div class="segmented">
         <button
-          v-for="item in (props.tabs || defaultTabs)"
+          v-for="item in tabs"
           :key="item.value"
-          class="min-w-20 shrink-0 rounded-md px-3 text-sm font-medium transition"
+          class="segmented-item"
           :class="tabClasses(tab === item.value)"
-          :style="tab === item.value ? { backgroundColor: 'var(--theme-primary)' } : {}"
+          :aria-pressed="tab === item.value"
           @click="emit('update:tab', item.value)"
         >
           {{ item.label }}
@@ -56,16 +59,16 @@ function tabClasses(active: boolean) {
     </div>
 
     <BaseButton
-      v-if="showSort"
       variant="outline"
-      :disabled="!(props.sortEnabled ?? (tab === 'seed'))"
-      class="w-28"
-      @click="(props.sortEnabled ?? (tab === 'seed')) && emit('toggleAscending')"
+      size="sm"
+      :disabled="tab !== 'seed'"
+      class="shrink-0 whitespace-nowrap"
+      @click="tab === 'seed' && emit('toggleAscending')"
     >
-      {{ (props.sortEnabled ?? (tab === 'seed')) ? (ascending ? '等级升序' : '等级降序') : '排序' }}
+      {{ tab === 'seed' ? (ascending ? L.asc : L.desc) : L.sort }}
     </BaseButton>
-    <BaseButton class="w-24" variant="primary" :loading="loading" :disabled="disabled" @click="emit('refresh')">
-      刷新
+    <BaseButton size="sm" class="shrink-0 whitespace-nowrap" variant="primary" :loading="loading" :disabled="disabled" @click="emit('refresh')">
+      {{ L.refresh }}
     </BaseButton>
   </div>
 </template>

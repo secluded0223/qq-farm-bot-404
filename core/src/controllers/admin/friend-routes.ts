@@ -8,8 +8,6 @@ export {};
  */
 
 const store = require('../../models/store');
-const friendWatch = require('../../services/friend-watch');
-const { normalizeKnownFriendGidSyncCooldownSec, normalizeFriendsListCacheTtlSec, INTERVAL_MAX_SEC } = require('../../models/store/shared-state');
 
 const {
     getAccId,
@@ -29,33 +27,8 @@ function mountFriendRoutes(app: Application, ctx: AdminContext): void {
         const forceSync = req.query.forceSync === 'true';
 
         try {
-            const list = await ctx.provider.getFriends(id, forceSync, true);
-            const friends = Array.isArray(list) ? list : (list?.data || []);
-            // 每次成功拿到完整好友列表时更新「近期消失的好友」快照（空列表内部会忽略）。
-            try { friendWatch.observeFriendList(id, friends); } catch {}
-            res.json({ ok: true, data: friends });
-        } catch (e: any) {
-            handleApiError(res, e);
-        }
-    });
-
-    // 近期消失的好友（疑似删除/离开）：快照比对得出，仅供参考。
-    app.get('/api/friend-removed', (req: Request, res: Response) => {
-        const id = getAccId(ctx, req);
-        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
-        try {
-            res.json({ ok: true, data: friendWatch.getFriendWatch(id) });
-        } catch (e: any) {
-            handleApiError(res, e);
-        }
-    });
-
-    app.post('/api/friend-removed/clear', (req: Request, res: Response) => {
-        const id = getAccId(ctx, req);
-        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
-        try {
-            friendWatch.clearFriendWatch(id);
-            res.json({ ok: true });
+            const data = await ctx.provider.getFriends(id, forceSync);
+            res.json({ ok: true, data });
         } catch (e: any) {
             handleApiError(res, e);
         }
@@ -66,8 +39,8 @@ function mountFriendRoutes(app: Application, ctx: AdminContext): void {
         const id = getAccId(ctx, req);
         if (!id) return res.status(400).json({ ok: false });
         try {
-            const list = await ctx.provider.getFriendsCache(id, true);
-            res.json({ ok: true, data: Array.isArray(list) ? list : (list?.data || []) });
+            const data = await ctx.provider.getFriendsCache(id);
+            res.json({ ok: true, data });
         } catch (e: any) {
             handleApiError(res, e);
         }
@@ -167,7 +140,6 @@ function mountFriendRoutes(app: Application, ctx: AdminContext): void {
                 return res.json({
                     ok: false,
                     error: data.errorMessage || data.message || data.error || '好友操作失败',
-                    ...(data.reason ? { reason: data.reason } : {}),
                     ...(data.errorMessage ? { errorMessage: data.errorMessage } : {}),
                     ...(data.errorCode ? { errorCode: data.errorCode } : {}),
                 });
@@ -307,6 +279,101 @@ function mountFriendRoutes(app: Application, ctx: AdminContext): void {
         res.json({ ok: true, data: saved });
     });
 
+    // API: 不偷的好友名单 —— 只停自动偷菜，不影响帮助、捣乱与手动偷取。
+    // 与 /api/friend-blacklist 并列、形状逐字一致，但语义不相邻，因此不复用同一个端点。
+    app.get('/api/steal-blacklist', async (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+
+        const gids = store.getStealBlacklist ? store.getStealBlacklist(id) : [];
+
+        let friendsList: any[] = [];
+        try {
+            if (ctx.provider && typeof ctx.provider.getFriends === 'function') {
+                friendsList = await ctx.provider.getFriends(id) || [];
+            }
+        } catch {
+            // 名单是本地数据，昵称/头像只是尽力补全：资料查询失败不影响返回已保存的名单。
+            friendsList = [];
+        }
+
+        const friendMap = new Map<number, { name: string; avatarUrl: string }>();
+        for (const f of friendsList) {
+            const gid = Number(f && f.gid);
+            if (gid > 0) {
+                friendMap.set(gid, {
+                    name: f.name || f.remark || '',
+                    avatarUrl: f.avatarUrl || f.avatar_url || '',
+                });
+            }
+        }
+
+        const list = gids.map((gid: any) => {
+            const info = friendMap.get(Number(gid)) || { name: '', avatarUrl: '' };
+            return {
+                gid: Number(gid),
+                name: info.name || '',
+                avatarUrl: info.avatarUrl || '',
+            };
+        });
+
+        res.json({ ok: true, data: list });
+    });
+
+    app.post('/api/steal-blacklist/toggle', async (req: Request, res: Response) => {
+        const id = getAccId(ctx, req);
+        if (!id) return res.status(400).json({ ok: false, error: 'Missing x-account-id' });
+
+        const gid = Number((req.body || {}).gid);
+        if (!Number.isFinite(gid) || gid <= 0) return res.status(400).json({ ok: false, error: 'Missing gid' });
+        const current = store.getStealBlacklist ? store.getStealBlacklist(id) : [];
+        let next: number[];
+        if (current.includes(gid)) {
+            next = current.filter((g: number) => g !== gid);
+        } else {
+            next = [...current, gid];
+        }
+        const savedGids = store.setStealBlacklist ? store.setStealBlacklist(id, next) : next;
+
+        // 同步配置到 worker 进程（与 friend-blacklist/toggle 同一时机：保存后广播）
+        if (ctx.provider && typeof ctx.provider.broadcastConfig === 'function') {
+            ctx.provider.broadcastConfig(id);
+        }
+
+        let friendsList: any[] = [];
+        try {
+            if (ctx.provider && typeof ctx.provider.getFriends === 'function') {
+                friendsList = await ctx.provider.getFriends(id) || [];
+            }
+        } catch {
+            // 切换已经落盘：昵称/头像只是尽力补全，资料查询失败也要返回已保存的整份名单，
+            // 否则前端会以为切换失败、再点一次把结果反转回去。
+            friendsList = [];
+        }
+
+        const friendMap = new Map<number, { name: string; avatarUrl: string }>();
+        for (const f of friendsList) {
+            const fGid = Number(f && f.gid);
+            if (fGid > 0) {
+                friendMap.set(fGid, {
+                    name: f.name || f.remark || '',
+                    avatarUrl: f.avatarUrl || f.avatar_url || '',
+                });
+            }
+        }
+
+        const saved = savedGids.map((g: any) => {
+            const info = friendMap.get(Number(g)) || { name: '', avatarUrl: '' };
+            return {
+                gid: Number(g),
+                name: info.name || '',
+                avatarUrl: info.avatarUrl || '',
+            };
+        });
+
+        res.json({ ok: true, data: saved });
+    });
+
     // ============ 好友GID管理 API ============
 
     // 获取已知好友GID设置
@@ -328,25 +395,14 @@ function mountFriendRoutes(app: Application, ctx: AdminContext): void {
 
         try {
             const body = (req.body && typeof req.body === 'object') ? req.body : {};
-            for (const [field, label, normalize] of [
-                ['knownFriendGidSyncCooldownSec', '访客检测入库冷却', normalizeKnownFriendGidSyncCooldownSec],
-                ['friendsListCacheTtlSec', '好友列表缓存', normalizeFriendsListCacheTtlSec],
-            ] as const) {
-                const raw = body[field];
-                if (raw === undefined) continue;
-                const seconds = typeof raw === 'string' ? Number(raw) : raw;
-                if (!Number.isInteger(seconds) || normalize(seconds) !== seconds) {
-                    return res.status(400).json({ ok: false, error: `${label}须填写 ${normalize(0)} 至 ${INTERVAL_MAX_SEC} 的整数秒数` });
-                }
-            }
-            if (body.knownFriendGids !== undefined) {
+            if (body.knownFriendGids !== undefined && store.setKnownFriendGids) {
                 store.setKnownFriendGids(id, body.knownFriendGids);
             }
-            if (body.knownFriendGidSyncCooldownSec !== undefined) {
-                store.setKnownFriendGidSyncCooldownSec(id, Number(body.knownFriendGidSyncCooldownSec));
+            if (body.knownFriendGidSyncCooldownSec !== undefined && store.setKnownFriendGidSyncCooldownSec) {
+                store.setKnownFriendGidSyncCooldownSec(id, body.knownFriendGidSyncCooldownSec);
             }
-            if (body.friendsListCacheTtlSec !== undefined) {
-                store.setFriendsListCacheTtlSec(id, Number(body.friendsListCacheTtlSec));
+            if (body.friendsListCacheTtlSec !== undefined && store.setFriendsListCacheTtlSec) {
+                store.setFriendsListCacheTtlSec(id, body.friendsListCacheTtlSec);
             }
             // 同步配置到 worker 进程
             if (ctx.provider && typeof ctx.provider.broadcastConfig === 'function') {

@@ -11,6 +11,7 @@ const methods = [];
 
 require.cache[networkPath] = {
     exports: {
+        networkEvents: new (require('node:events').EventEmitter)(),
         sendMsgAsync: async (_service, method) => {
             activeCount += 1;
             maxActiveCount = Math.max(maxActiveCount, activeCount);

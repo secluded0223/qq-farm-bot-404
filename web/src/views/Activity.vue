@@ -3,8 +3,8 @@ import type { ActivityLabels, ActivitySection, ActivitySectionKey, SolarAnswerRe
 import { storeToRefs } from 'pinia'
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import api from '@/api'
-import ActivityCard from '@/components/activity/ActivityCard.vue'
 import CharityFlowerActivityPanel from '@/components/activity/CharityFlowerActivityPanel.vue'
+import YishuHuanfuActivityPanel from '@/components/activity/YishuHuanfuActivityPanel.vue'
 import HeluExchangePanel from '@/components/activity/HeluExchangePanel.vue'
 import HeluPassportPanel from '@/components/activity/HeluPassportPanel.vue'
 import HeluSolarTermsPanel from '@/components/activity/HeluSolarTermsPanel.vue'
@@ -13,16 +13,15 @@ import RainPoemActivityPanel from '@/components/activity/RainPoemActivityPanel.v
 import SolarTermsActivityPanel from '@/components/activity/SolarTermsActivityPanel.vue'
 import StarRecordPanel from '@/components/activity/StarRecordPanel.vue'
 import WishShareActivityPanel from '@/components/activity/WishShareActivityPanel.vue'
-import YishuHuanfuActivityPanel from '@/components/activity/YishuHuanfuActivityPanel.vue'
 import RanchActivitiesPanel from '@/components/ranch/RanchActivitiesPanel.vue'
 import RanchSceneHost from '@/components/ranch/RanchSceneHost.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { CHARITY_FLOWER_ACTIVITY_WINDOW, isWithinActivityWindowMs, PET_DIARY_ACTIVITY_WINDOW, RAIN_POEM_ACTIVITY_WINDOW, SHARE_REWARD_ACTIVITY_WINDOW, WISH_SIGN_ACTIVITY_WINDOW } from '@/constants/activity-windows'
+import { toActivityReward } from '@/utils/activity-center'
 import { useAccountStore } from '@/stores/account'
 import { useActivityStore } from '@/stores/activity'
 import { useSceneStore } from '@/stores/scene'
 import { useToastStore } from '@/stores/toast'
-import { toActivityReward } from '@/utils/activity-center'
 
 const MilkTeaActivityPanel = defineAsyncComponent(() => import('@/components/activity/MilkTeaActivityPanel.vue'))
 const MugeActivityPanel = defineAsyncComponent(() => import('@/components/activity/MugeActivityPanel.vue'))
@@ -261,11 +260,11 @@ const activityCards = computed(() => {
                 : group.id === 2026090100
                   ? 'pet-diary'
                   : (group.activityIds.includes(2026111707) || group.activityIds.includes(2026111708))
-                      ? 'yishuhuanfu'
-                      : group.activityIds.includes(2026122501)
-                        ? 'chuanshu'
-                        : null)
-                      ?? null
+                    ? 'yishuhuanfu'
+                    : group.activityIds.includes(2026122501)
+                      ? 'chuanshu'
+                      : null)
+                ?? null
     const window = { startMs: group.startTime * 1000, endMs: group.endTime * 1000 }
     const hue = Math.abs(group.id * 37) % 360
     return {
@@ -499,9 +498,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <RanchSceneHost v-if="scene === 'ranch'" view="activities" title="牧场活动" icon="i-carbon-gift" :hide-header="true" :plain="true">
-    <template #default="{ state }">
-      <RanchActivitiesPanel :state="state" />
+  <RanchSceneHost v-if="scene === 'ranch'" view="activities" title="牧场活动" icon="i-carbon-gift">
+    <template #default="{ state, onRequest }">
+      <RanchActivitiesPanel :state="state" @request="onRequest" />
     </template>
   </RanchSceneHost>
 
@@ -559,48 +558,61 @@ onUnmounted(() => {
 
     <section v-if="!selectedActivity" class="space-y-4">
       <header class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-3">
-          <div class="flex items-baseline gap-2">
-            <h1 class="text-lg text-gray-900 font-semibold dark:text-white">
-              活动中心
-            </h1>
-            <span class="text-xs text-gray-400">{{ activityCards.length }} 个活动</span>
-          </div>
-          <div class="inline-flex rounded-lg bg-gray-100 p-0.5 dark:bg-gray-800" role="group" aria-label="活动状态筛选">
-            <button
-              v-for="filter in activityStatusFilters"
-              :key="filter.key"
-              class="rounded-md px-2.5 py-1 text-xs transition"
-              :class="activityStatusFilter === filter.key ? 'bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white' : 'text-gray-500 hover:text-gray-900 dark:hover:text-white'"
-              :aria-pressed="activityStatusFilter === filter.key"
-              @click="activityStatusFilter = filter.key"
-            >
-              {{ filter.label }}
-            </button>
-          </div>
+        <span class="text-[var(--text-meta)] text-[var(--text-3)]">{{ activityCards.length }} 个活动</span>
+        <div class="segmented" role="group" aria-label="活动状态筛选">
+          <button
+            v-for="filter in activityStatusFilters"
+            :key="filter.key"
+            class="segmented-item"
+            :class="{ 'is-active': activityStatusFilter === filter.key }"
+            :aria-pressed="activityStatusFilter === filter.key"
+            @click="activityStatusFilter = filter.key"
+          >
+            {{ filter.label }}
+          </button>
         </div>
       </header>
 
       <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <ActivityCard
+        <button
           v-for="card in filteredActivityCards"
           :key="card.key"
-          :card="{
-            key: card.key,
-            title: card.title,
-            description: card.description,
-            icon: card.icon,
-            image: card.image,
-            imagePosition: card.imagePosition,
-            backgroundStyle: card.backgroundStyle,
-            window: card.window,
-            status: card.status,
-            permanent: card.permanent,
-            pending: card.pending,
-            hasDetail: !!card.adaptedKey,
-          }"
-          @select="selectedActivity = $event"
-        />
+          class="group relative min-h-52 overflow-hidden rounded-xl text-left text-white shadow-[var(--shadow-1)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--theme-primary)]"
+          :class="card.status === 'ended' ? 'cursor-not-allowed grayscale saturate-0' : 'hover:-translate-y-0.5 hover:shadow-lg'"
+          :disabled="card.status === 'ended'"
+          @click="selectedActivity = card.key"
+        >
+          <img v-if="card.image" :src="card.image" alt="" class="absolute inset-0 h-full w-full object-cover transition duration-500" :style="{ objectPosition: card.imagePosition }" :class="card.status === 'active' && 'group-hover:scale-105'">
+          <div v-else class="absolute inset-0" :style="card.backgroundStyle">
+            <div class="absolute h-40 w-40 border border-white/15 rounded-full -right-8 -top-10" />
+            <div class="absolute top-12 h-24 w-24 border border-white/10 rounded-full -right-2" />
+            <span class="i-carbon-calendar absolute bottom-2 right-5 text-7xl text-white/8" />
+          </div>
+          <div class="absolute inset-0 from-[#071621]/90 via-[#102b3c]/30 to-transparent bg-gradient-to-t" />
+          <div v-if="card.status === 'ended'" class="absolute inset-0 bg-gray-600/35" />
+          <div class="relative min-h-52 flex flex-col justify-between p-5">
+            <div class="flex items-start justify-between gap-3">
+              <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium backdrop-blur-sm" :class="card.status === 'active' ? 'bg-cyan-100/90 text-cyan-950' : 'bg-gray-100/85 text-gray-700'">
+                <span :class="card.status === 'active' ? card.icon : card.status === 'upcoming' ? 'i-carbon-time' : 'i-carbon-checkmark'" />
+                {{ card.permanent ? '常驻活动' : card.status === 'active' ? '进行中' : card.status === 'upcoming' ? '未开始' : '已结束' }}
+              </span>
+              <span v-if="card.pending" class="rounded-full bg-amber-100/90 px-2.5 py-1 text-xs text-amber-900 font-medium">待适配</span>
+              <span v-else-if="card.status === 'active' && card.adaptedKey" class="i-carbon-arrow-up-right text-xl text-white/80 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </div>
+            <div>
+              <h2 class="text-2xl font-semibold">
+                {{ card.title }}
+              </h2>
+              <p class="mt-1 text-sm text-cyan-50/80">
+                {{ card.permanent ? '按各节令开放时间领取' : `${formatActivityDateTime(card.window.startMs)} — ${formatActivityDateTime(card.window.endMs)}` }}
+              </p>
+              <div class="mt-4 flex items-center gap-2 text-xs text-white/65">
+                <span :class="card.icon" class="shrink-0 text-base text-cyan-200" />
+                {{ card.description }}
+              </div>
+            </div>
+          </div>
+        </button>
       </div>
       <div v-if="!filteredActivityCards.length" class="border border-gray-200 rounded-lg border-dashed p-8 text-center text-sm text-gray-500 dark:border-gray-700">
         当前筛选条件下暂无活动
@@ -792,7 +804,7 @@ onUnmounted(() => {
               <code v-for="id in selectedActivityCard.activityIds" :key="id" class="rounded bg-gray-50 px-2 py-1 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">{{ id }}</code>
             </div>
             <div v-if="selectedActivityCard.gameplayLabels.length" class="mt-3 flex flex-wrap gap-1.5">
-              <span v-for="label in selectedActivityCard.gameplayLabels" :key="label" class="rounded bg-cyan-50 px-1.5 py-0.5 text-[11px] text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-200">{{ label }}</span>
+              <span v-for="label in selectedActivityCard.gameplayLabels" :key="label" class="rounded bg-cyan-50 px-1.5 py-0.5 text-[12px] text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-200">{{ label }}</span>
             </div>
             <p v-else class="mt-3 text-xs text-gray-400">
               服务端仅登记活动名称与开放时间，玩法节点尚未下发。

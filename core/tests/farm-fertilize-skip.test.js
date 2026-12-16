@@ -9,6 +9,7 @@ const outcomes = [];
 
 require.cache[networkPath] = {
     exports: {
+        networkEvents: new (require('node:events').EventEmitter)(),
         sendMsgAsync: async () => {
             const next = outcomes.shift();
             if (!next) return {};

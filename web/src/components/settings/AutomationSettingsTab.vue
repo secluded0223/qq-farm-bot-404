@@ -19,6 +19,7 @@ interface AutomationSettings {
     friend_steal: boolean
     friend_help: boolean
     friend_bad: boolean
+    friend_golden_bug: boolean
     friend_help_exp_limit: boolean
     star_passport_claim: boolean
     star_solar_claim: boolean
@@ -48,6 +49,7 @@ interface AutomationSettings {
     pet_diary_compensation_claim: boolean
     pet_diary_charm_equip: boolean
     pet_diary_battle: boolean
+    golden_bug_clear: boolean
     fertilizer_gift: boolean
     fertilizer_buy_organic: boolean
     fertilizer_buy_normal: boolean
@@ -63,7 +65,6 @@ interface AutomationSettings {
     fertilizer: string
     skip_own_weed_bug: boolean
     skip_auto_social_cleanup: boolean
-    golden_bug_clear: boolean
     fertilizer_multi_season: boolean
     fertilizer_land_types: string[]
     fertilizer_smart_seconds: number
@@ -74,6 +75,8 @@ interface AutomationSettings {
   fertilizerBuyNormalCount: number
   fertilizerBuyNormalThresholdHours: number
   fertilizerBuyCheckIntervalMinutes: number
+  goldenBugKeepCount: number
+  goldenBugRoundLimit: number
 }
 
 const props = withDefaults(defineProps<{
@@ -192,7 +195,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
     </div>
 
     <div v-else class="space-y-4">
-      <div class="[grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))] grid gap-x-4 gap-y-3">
+      <div class="grid gap-x-4 gap-y-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))]">
         <BaseSwitch v-model="settings.automation.farm" label="自动种植收获" />
         <BaseSwitch v-model="settings.automation.task" label="自动做任务" />
         <BaseSwitch v-model="settings.automation.sell" label="自动卖果实" />
@@ -239,7 +242,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
       </div>
 
       <Transition name="fade">
-        <div v-if="mysteryShopSettingsVisible" class="fixed inset-0 z-50 grid place-items-center bg-gray-950/45 p-4 backdrop-blur-[2px]" @click.self="mysteryShopSettingsVisible = false">
+        <div v-if="mysteryShopSettingsVisible" class="fixed inset-0 z-50 grid place-items-center bg-gray-950/45 p-4" @click.self="mysteryShopSettingsVisible = false">
           <div class="max-w-lg w-full overflow-hidden border border-gray-200 rounded-2xl bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800">
             <div class="flex items-start justify-between border-b border-gray-100 px-6 py-5 dark:border-gray-700">
               <div>
@@ -310,7 +313,7 @@ watch(() => props.currentAccountId, loadQixiFriends)
       </Transition>
 
       <Transition name="fade">
-        <div v-if="rareShopSettingsVisible" class="fixed inset-0 z-50 grid place-items-center bg-gray-950/45 p-4 backdrop-blur-[2px]" @click.self="rareShopSettingsVisible = false">
+        <div v-if="rareShopSettingsVisible" class="fixed inset-0 z-50 grid place-items-center bg-gray-950/45 p-4" @click.self="rareShopSettingsVisible = false">
           <div class="max-w-lg w-full overflow-hidden border border-gray-200 rounded-2xl bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-800">
             <div class="flex items-start justify-between border-b border-gray-100 px-6 py-5 dark:border-gray-700">
               <div>
@@ -537,7 +540,25 @@ watch(() => props.currentAccountId, loadQixiFriends)
         <BaseSwitch v-model="settings.automation.friend_help" label="自动帮忙" />
         <BaseSwitch v-model="settings.automation.friend_bad" label="自动捣乱" />
         <BaseSwitch v-model="settings.automation.friend_auto_accept" label="自动通过好友申请" />
+        <BaseSwitch v-model="settings.automation.friend_golden_bug" label="自动放黄金虫" />
         <BaseSwitch v-model="settings.automation.friend_help_exp_limit" label="经验满只帮护主犬" />
+      </div>
+
+      <div v-if="settings.automation.friend && settings.automation.friend_golden_bug" class="grid grid-cols-1 gap-3 rounded bg-amber-50 p-3 text-sm md:grid-cols-2 dark:bg-amber-900/20">
+        <BaseInput
+          v-model.number="settings.goldenBugKeepCount"
+          label="黄金虫保留数量"
+          type="number"
+          min="0"
+          max="9999"
+        />
+        <BaseInput
+          v-model.number="settings.goldenBugRoundLimit"
+          label="黄金虫单轮上限"
+          type="number"
+          min="1"
+          max="100"
+        />
       </div>
 
       <div v-if="settings.automation.friend && settings.automation.friend_auto_accept" class="rounded bg-sky-50 p-3 text-sm dark:bg-sky-900/20">
