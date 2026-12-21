@@ -30,7 +30,6 @@ function number(value: string | number) {
   const parsed = Number(value || 0)
   return parsed >= 10000 ? `${(parsed / 10000).toFixed(parsed % 10000 === 0 ? 0 : 1)} 万` : String(parsed)
 }
-
 </script>
 
 <template>
@@ -164,7 +163,9 @@ function number(value: string | number) {
   color: #fff;
   background: var(--chuanshu-accent);
   cursor: pointer;
-  transition: filter 0.16s ease, transform 0.16s ease;
+  transition:
+    filter 0.16s ease,
+    transform 0.16s ease;
 }
 .pass__claim:hover:not(:disabled) {
   filter: brightness(1.06);
@@ -187,7 +188,10 @@ function number(value: string | number) {
   border-radius: 12px;
   background: var(--ui-surface-solid);
   box-shadow: var(--ui-shadow-sm);
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    border-color 0.16s ease;
 }
 .tier:hover {
   transform: translateY(-2px);

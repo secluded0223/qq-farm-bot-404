@@ -8,15 +8,15 @@
  * 换主题只换强调色，不会把整页染成粉色或绿色。
  */
 
-export type ThemeKey =
-  | 'light-blue'
-  | 'light-green'
-  | 'light-pink'
-  | 'dark-blue'
-  | 'dark-purple'
-  | 'dark-teal'
-  | 'dark-orange'
-  | 'dark-red'
+export type ThemeKey
+  = | 'light-blue'
+    | 'light-green'
+    | 'light-pink'
+    | 'dark-blue'
+    | 'dark-purple'
+    | 'dark-teal'
+    | 'dark-orange'
+    | 'dark-red'
 
 export interface ThemePreset {
   name: string

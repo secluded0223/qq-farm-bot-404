@@ -81,27 +81,31 @@ export function useWxKickoutRelogin(options: Options) {
   // 并发调用复用同一个请求；切换账号或保存后用 force 强制刷新，
   // 并忽略过期响应，避免旧账号状态覆盖新账号。
   async function loadStatus(force = false): Promise<void> {
-    if (!force && statusRequest) return statusRequest
+    if (!force && statusRequest)
+      return statusRequest
     const seq = ++statusSeq
     const accountId = String((options.currentAccountId.value as any) ?? '')
     const headers = accountId ? { 'x-account-id': accountId } : {}
     const request = (async () => {
       try {
         const { data } = await api.get('/api/settings/wx-reconnect/status', { headers })
-        if (seq !== statusSeq) return
+        if (seq !== statusSeq)
+          return
         if (data?.ok) {
           status.value = { ...DEFAULT_STATUS, ...(data.data || {}) }
           statusError.value = ''
         }
       }
       catch (error: any) {
-        if (seq !== statusSeq) return
+        if (seq !== statusSeq)
+          return
         status.value = null
         statusError.value = error?.response?.data?.error || error?.message || '读取自动连回状态失败'
       }
       finally {
         // 只有最后一次请求可以清空去重标记，避免旧请求覆盖新请求的状态。
-        if (seq === statusSeq) statusRequest = null
+        if (seq === statusSeq)
+          statusRequest = null
       }
     })()
     statusRequest = request
@@ -148,20 +152,24 @@ export function useWxKickoutRelogin(options: Options) {
 
   const canPoll = typeof document !== 'undefined'
   function onVisibilityChange() {
-    if (!document.hidden) void loadStatus(true)
+    if (!document.hidden)
+      void loadStatus(true)
   }
 
   // 后台自动连回完成后低频同步状态；页面隐藏时不请求，重新可见时立即刷新。
   if (canPoll) {
     pollTimer = setInterval(() => {
-      if (!document.hidden) void loadStatus()
+      if (!document.hidden)
+        void loadStatus()
     }, STATUS_POLL_MS)
     document.addEventListener('visibilitychange', onVisibilityChange)
   }
 
   onUnmounted(() => {
-    if (pollTimer) clearInterval(pollTimer)
-    if (canPoll) document.removeEventListener('visibilitychange', onVisibilityChange)
+    if (pollTimer)
+      clearInterval(pollTimer)
+    if (canPoll)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
   })
 
   return {

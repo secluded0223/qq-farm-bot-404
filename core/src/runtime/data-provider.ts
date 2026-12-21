@@ -261,6 +261,12 @@ function createDataProvider(options: DataProviderOptions) {
         getPetInfo: (accountRef: string) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'getPetInfo')
         ),
+        getPetPurchaseOffers: (accountRef: string) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'getPetPurchaseOffers')
+        ),
+        purchasePet: (accountRef: string, dogId: unknown, goodsId: unknown, expectedPrice: unknown) => (
+            callWorkerApi(resolveAccountRefId(accountRef), 'purchasePet', dogId, goodsId, expectedPrice)
+        ),
         activateDog: (accountRef: string, dogId: unknown) => (
             callWorkerApi(resolveAccountRefId(accountRef), 'activateDog', dogId)
         ),
@@ -324,6 +330,7 @@ function createDataProvider(options: DataProviderOptions) {
         ),
         getCurrentQingMeiActivity: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'getCurrentQingMeiActivity'),
         claimQingMeiDailySeed: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'claimQingMeiDailySeed'),
+        purchaseQingMeiMallOffer: (accountRef: string, kind: unknown) => callWorkerApi(resolveAccountRefId(accountRef), 'purchaseQingMeiMallOffer', kind),
         startQingMeiBrew: (accountRef: string, ingredients: unknown) => callWorkerApi(resolveAccountRefId(accountRef), 'startQingMeiBrew', ingredients),
         continueQingMeiBrew: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'continueQingMeiBrew'),
         settleQingMeiBrew: (accountRef: string) => callWorkerApi(resolveAccountRefId(accountRef), 'settleQingMeiBrew'),
@@ -510,6 +517,8 @@ function createDataProvider(options: DataProviderOptions) {
                 'friendQuietHours',
                 'stealDelaySeconds',
                 'stealMatureDelayMinutes',
+                // 不偷名单随保存一起落库；批量同步脚本已把该字段排除（各账号好友名单个性化）。
+                'stealBlacklist',
                 'plantOrderRandom',
                 'plantDelaySeconds',
                 'fertilizerBuyOrganicCount',

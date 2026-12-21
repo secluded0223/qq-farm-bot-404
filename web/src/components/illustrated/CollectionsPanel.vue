@@ -15,18 +15,17 @@ import {
   describeItemAction,
 } from '@/utils/collections'
 
+/**
+ * 筛选与顶部工具栏都由父页面统一渲染，这里只负责按档位裁剪内容，
+ * 避免两本书各写一套头部导致切页签时整块上移下移。
+ */
+const props = defineProps<{ filter: string }>()
 const accountStore = useAccountStore()
 const collectionsStore = useCollectionsStore()
 const toast = useToastStore()
 
 const { currentAccountId } = storeToRefs(accountStore)
 const { loading, loaded, acting, error, catalogError, refreshRequired, snapshot, catalog } = storeToRefs(collectionsStore)
-
-/**
- * 筛选与顶部工具栏都由父页面统一渲染，这里只负责按档位裁剪内容，
- * 避免两本书各写一套头部导致切页签时整块上移下移。
- */
-const props = defineProps<{ filter: string }>()
 
 const expanded = ref<Record<number, boolean>>({})
 /** 档位明细默认收起：首屏高度要和图鉴页接近，切页签才不会整页塌陷。 */
@@ -289,7 +288,7 @@ onMounted(() => {
           <span class="shrink-0 text-xs text-gray-400">{{ seriesOpen(series.id) ? '收起' : '展开' }}</span>
         </button>
 
-        <div v-if="seriesOpen(series.id)" class="grid mt-3 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+        <div v-if="seriesOpen(series.id)" class="grid grid-cols-2 mt-3 gap-3 2xl:grid-cols-6 lg:grid-cols-4 sm:grid-cols-3 xl:grid-cols-5">
           <CollectionItemCard
             v-for="item in series.items"
             :key="item.id"

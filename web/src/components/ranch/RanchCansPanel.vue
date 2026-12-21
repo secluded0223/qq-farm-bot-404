@@ -114,11 +114,11 @@ function secondsOf(good: any) {
         该分页暂无可购买的商品{{ isMall ? '' : '（只展示服务端确认的罐头奖励商品）' }}。
       </div>
 
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      <div class="grid grid-cols-1 gap-3 2xl:grid-cols-4 sm:grid-cols-2 xl:grid-cols-3">
         <div
           v-for="good in goods"
           :key="good.id"
-          class="flex h-full flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+          class="h-full flex flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
           :class="good.available ? '' : 'opacity-70'"
         >
           <div class="flex items-start gap-2">
@@ -134,7 +134,7 @@ function secondsOf(good: any) {
             </div>
           </div>
 
-          <div class="mt-2 flex min-h-5 flex-wrap content-start items-center gap-1.5 text-[12px]">
+          <div class="mt-2 min-h-5 flex flex-wrap content-start items-center gap-1.5 text-[12px]">
             <span class="rounded bg-gray-50 px-1.5 py-0.5 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
               {{ good.free ? '限免领取' : `${formatQuantity(good.price.count)} ${good.price.name}` }}
             </span>

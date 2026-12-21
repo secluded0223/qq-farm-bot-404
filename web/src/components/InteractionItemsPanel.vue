@@ -336,7 +336,7 @@ if (props.defaultExpanded)
 
           <template v-else>
             <!-- 农场级道具：服务端对「同种道具同时在场上限」有约束，撞上限必须由农场主先点燃/清理。 -->
-            <div v-if="!isFriendMode && placedFarmItems.length > 0" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs dark:border-amber-700/50 dark:bg-amber-900/20">
+            <div v-if="!isFriendMode && placedFarmItems.length > 0" class="border border-amber-200 rounded-lg bg-amber-50 px-3 py-2 text-xs dark:border-amber-700/50 dark:bg-amber-900/20">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-amber-700 dark:text-amber-300">
                   农场已有 {{ placedFarmItems.length }} 个互动道具，同种道具同时在场上限 1 个

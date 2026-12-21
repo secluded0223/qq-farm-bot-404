@@ -3,7 +3,7 @@ import { storeToRefs } from 'pinia'
 import { ref } from 'vue'
 import api from '@/api'
 import { useSettingStore } from '@/stores/setting'
-import { RANCH_AUTOMATION_DEFAULTS } from '@/utils/ranch'
+import { migrateRanchMasterFields, RANCH_AUTOMATION_DEFAULTS } from '@/utils/ranch'
 
 type AlertType = 'primary' | 'danger'
 
@@ -85,7 +85,7 @@ const defaultAutomation = {
   mystery_shop_allow_gold_bean: false,
   rare_shop_auto_refresh: false,
   rare_shop_allow_gold: true,
-  rare_shop_allow_diamond: false,
+  rare_shop_only_locked_mutant_illustrated: false,
   rare_shop_purchase_notify: false,
   // 好友互动自动化默认关闭；开启后也只对勾选的好友放道具。
   close_friend_auto_enabled: false,
@@ -187,12 +187,23 @@ export function useAutomationSettings({
 
   function syncLocalAutomationSettings() {
     if (settings.value) {
-      localAutomationSettings.value.automation = settings.value.automation
+      const savedAutomation = settings.value.automation as Record<string, any> | undefined
+      localAutomationSettings.value.automation = savedAutomation
         ? {
             ...defaultAutomation,
-            ...settings.value.automation,
+            ...savedAutomation,
           }
         : { ...defaultAutomation }
+      // 旧服务端配置没有牧场总开关/分组总开关时，与后端迁移规则一致：
+      // 已有对应动作开启就视为开启，避免合并默认值后把仍保存着 true 的子动作误门控掉。
+      if (savedAutomation) {
+        const merged = localAutomationSettings.value.automation as Record<string, any>
+        for (const key of ['ranch_enabled', 'ranch_own_enabled', 'ranch_friend_enabled', 'ranch_reward_enabled'] as const) {
+          if (typeof savedAutomation[key] !== 'boolean')
+            merged[key] = undefined
+        }
+        migrateRanchMasterFields(merged)
+      }
 
       localAutomationSettings.value.automation.fertilizer_land_types = normalizeFertilizerLandTypes(localAutomationSettings.value.automation.fertilizer_land_types)
       localAutomationSettings.value.automation.qixi_friend_priority = normalizeQixiFriendPriority(localAutomationSettings.value.automation.qixi_friend_priority)

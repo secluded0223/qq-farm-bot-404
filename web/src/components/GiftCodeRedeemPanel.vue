@@ -2,9 +2,9 @@
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, ref, watch } from 'vue'
 import api from '@/api'
-import { getPlatformClass, getPlatformLabel, useAccountStore } from '@/stores/account'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
+import { getPlatformClass, getPlatformLabel, useAccountStore } from '@/stores/account'
 
 /**
  * 口令码兑换。
@@ -166,7 +166,7 @@ watch(currentAccountId, (id) => {
         <h3 class="t-section-title">
           口令码兑换
         </h3>
-        <p class="mt-1 text-[var(--text-meta)] text-[var(--text-3)]">
+        <p class="mt-1 text-[var(--text-3)] text-[var(--text-meta)]">
           把同一个口令码发给你选中的账号，奖励由游戏服务端发放到背包或邮箱。
         </p>
       </div>
@@ -233,14 +233,14 @@ watch(currentAccountId, (id) => {
           <span class="gift-account-name">{{ nameOf(String(account.id)) }}</span>
           <span
             v-if="selectedSet.has(String(account.id))"
-            class="i-carbon-checkmark gift-account-check"
+            class="gift-account-check i-carbon-checkmark"
             aria-hidden="true"
           />
         </button>
       </div>
     </div>
 
-    <p class="text-xs leading-relaxed text-[var(--text-3)]">
+    <p class="text-xs text-[var(--text-3)] leading-relaxed">
       同一口令码在同一账号通常只能使用一次；请求发出后如果没有收到回包，结果会标为「未知」，请先检查背包或邮箱，不要立即重复兑换。
     </p>
 
@@ -318,7 +318,10 @@ watch(currentAccountId, (id) => {
   background: var(--surface-1);
   color: var(--text-2);
   font-size: 0.75rem;
-  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease,
+    color 120ms ease;
 }
 
 .gift-account:hover:not(:disabled) {

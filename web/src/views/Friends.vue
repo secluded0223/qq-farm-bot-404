@@ -5,8 +5,8 @@ import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import api from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
-import FriendsFriendList from '@/components/friends/FriendsFriendList.vue'
 import CloseFriendPanel from '@/components/friends/CloseFriendPanel.vue'
+import FriendsFriendList from '@/components/friends/FriendsFriendList.vue'
 import FriendsPageHeader from '@/components/friends/FriendsPageHeader.vue'
 import FriendsSyncSettings from '@/components/friends/FriendsSyncSettings.vue'
 import FriendsTabs from '@/components/friends/FriendsTabs.vue'
@@ -700,7 +700,7 @@ async function handleBatchAddKnownFriendGids() {
         <div class="i-svg-spinners-90-ring-with-bg text-4xl text-[var(--theme-primary)]" />
       </div>
 
-      <div v-else-if="!currentAccountId" class="flex flex-col items-center justify-center gap-4 ui-card p-12 text-center text-[var(--text-3)]">
+      <div v-else-if="!currentAccountId" class="ui-card flex flex-col items-center justify-center gap-4 p-12 text-center text-[var(--text-3)]">
         <div class="i-carbon-user-offline text-4xl text-gray-400" />
         <div>
           <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
@@ -712,7 +712,7 @@ async function handleBatchAddKnownFriendGids() {
         </div>
       </div>
 
-      <div v-else-if="currentAccountDisconnected && !hasAnyFriendData" class="flex flex-col items-center justify-center gap-4 ui-card p-12 text-center text-[var(--text-3)]">
+      <div v-else-if="currentAccountDisconnected && !hasAnyFriendData" class="ui-card flex flex-col items-center justify-center gap-4 p-12 text-center text-[var(--text-3)]">
         <div class="i-carbon-connection-signal-off text-4xl text-gray-400" />
         <div>
           <div class="text-lg text-gray-700 font-medium dark:text-gray-300">
@@ -862,7 +862,7 @@ async function handleBatchAddKnownFriendGids() {
             <div
               v-for="item in blacklist"
               :key="item.gid"
-              class="flex items-center justify-between ui-card p-4"
+              class="ui-card flex items-center justify-between p-4"
             >
               <div class="flex items-center gap-3">
                 <div class="h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 ring-1 ring-gray-100 dark:bg-gray-600 dark:ring-gray-700">
@@ -939,7 +939,7 @@ async function handleBatchAddKnownFriendGids() {
             <div
               v-for="item in stealBlacklist"
               :key="item.gid"
-              class="flex items-center justify-between ui-card p-4"
+              class="ui-card flex items-center justify-between p-4"
             >
               <div class="flex items-center gap-3">
                 <div class="h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 ring-1 ring-gray-100 dark:bg-gray-600 dark:ring-gray-700">
@@ -1051,7 +1051,7 @@ async function handleBatchAddKnownFriendGids() {
             <div
               v-for="record in visibleInteractRecords"
               :key="record.key"
-              class="flex items-start gap-3 ui-card p-4"
+              class="ui-card flex items-start gap-3 p-4"
             >
               <div class="h-12 w-12 flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-200 ring-1 ring-gray-100 dark:bg-gray-700 dark:ring-gray-600">
                 <img

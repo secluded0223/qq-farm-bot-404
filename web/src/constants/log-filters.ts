@@ -147,11 +147,16 @@ export function getModulePath(log: any): string {
       return `${moduleLabel(parent)} / ${submoduleLabel(child)}`
     }
   }
-  if (module === 'ranch' || event.startsWith('ranch_') || tag === '牧场') return '牧场'
-  if (module === 'task') return '任务'
-  if (module === 'system' || tag === '系统' || tag === '错误') return '系统'
-  if (module === 'friend') return '农场 / 好友'
-  if (module === 'warehouse') return '农场 / 仓库'
+  if (module === 'ranch' || event.startsWith('ranch_') || tag === '牧场')
+    return '牧场'
+  if (module === 'task')
+    return '任务'
+  if (module === 'system' || tag === '系统' || tag === '错误')
+    return '系统'
+  if (module === 'friend')
+    return '农场 / 好友'
+  if (module === 'warehouse')
+    return '农场 / 仓库'
   return '农场'
 }
 
@@ -161,7 +166,8 @@ function moduleLabel(value: string): string {
 function submoduleLabel(value: string): string {
   for (const list of Object.values(SUBMODULES_BY_PARENT)) {
     const found = list.find(s => s.value === value)
-    if (found) return found.label
+    if (found)
+      return found.label
   }
   return value
 }

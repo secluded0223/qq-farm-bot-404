@@ -493,7 +493,7 @@ useIntervalFn(loadBag, 60000)
       </div>
     </div>
 
-    <div v-else-if="currentStatusReady && !status?.connection?.connected && items.length === 0" class="flex flex-col items-center justify-center gap-4 ui-card p-12 text-center text-[var(--text-3)]">
+    <div v-else-if="currentStatusReady && !status?.connection?.connected && items.length === 0" class="ui-card flex flex-col items-center justify-center gap-4 p-12 text-center text-[var(--text-3)]">
       <div class="i-carbon-connection-signal-off text-4xl text-gray-400" />
       <div>
         <div class="text-lg text-gray-700 font-medium dark:text-gray-300">

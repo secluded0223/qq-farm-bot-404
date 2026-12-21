@@ -192,7 +192,7 @@ async function submitQuiz(term: HeluSolarTerm) {
       <article
         v-for="term in solarTerms.terms"
         :key="term.id"
-        class="min-h-[216px] min-w-0 flex flex-col overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-900/20"
+        class="min-h-[216px] min-w-0 flex flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-900/20"
         :class="quizTermId === term.id ? 'border-amber-300 ring-1 ring-amber-200 dark:border-amber-500/50 dark:ring-amber-500/20' : ''"
       >
         <!-- 答题视图：题干 + 选项就地展开，不跳页面、不弹窗，移动端也不会被遮挡。 -->
@@ -209,14 +209,14 @@ async function submitQuiz(term: HeluSolarTerm) {
               取消
             </button>
           </div>
-          <p class="mt-2 text-[13px] text-gray-900 leading-6 font-medium dark:text-gray-100">
+          <p class="mt-2 text-[13px] text-gray-900 font-medium leading-6 dark:text-gray-100">
             {{ term.quiz.question }}
           </p>
           <div class="mt-2 space-y-1.5">
             <button
               v-for="(option, index) in term.quiz.options"
               :key="`${term.id}-option-${index}`"
-              class="flex w-full items-start gap-2 rounded-lg border px-2.5 py-2 text-left text-[13px] transition-colors"
+              class="w-full flex items-start gap-2 border rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors"
               :class="[
                 selectedIndex === index
                   ? 'border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-500/70 dark:bg-amber-500/10 dark:text-amber-100'
@@ -228,7 +228,7 @@ async function submitQuiz(term: HeluSolarTerm) {
               @click="selectedIndex = index"
             >
               <span
-                class="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border text-[10px] font-semibold"
+                class="grid mt-0.5 h-4 w-4 shrink-0 place-items-center border rounded-full text-[10px] font-semibold"
                 :class="selectedIndex === index ? 'border-amber-500 bg-amber-500 text-white' : 'border-gray-300 text-gray-500 dark:border-gray-600 dark:text-gray-400'"
               >
                 {{ String.fromCharCode(65 + index) }}
@@ -319,7 +319,7 @@ async function submitQuiz(term: HeluSolarTerm) {
               奖励: {{ rewardSummary(term.rewards) }}
             </div>
 
-            <div class="mt-auto space-y-2 pt-2">
+            <div class="mt-auto pt-2 space-y-2">
               <div
                 v-if="feedback?.termId === term.id"
                 class="flex items-start gap-1.5 rounded-lg px-2 py-1.5 text-[11px] leading-4"
@@ -357,7 +357,7 @@ async function submitQuiz(term: HeluSolarTerm) {
                 </BaseButton>
                 <div
                   v-else
-                  class="flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg bg-gray-100 px-3 py-2 text-center text-sm text-gray-500 dark:bg-gray-800 dark:text-gray-400"
+                  class="min-w-0 flex flex-1 items-center justify-center gap-1 rounded-lg bg-gray-100 px-3 py-2 text-center text-sm text-gray-500 dark:bg-gray-800 dark:text-gray-400"
                 >
                   <span v-if="term.claimed" class="i-carbon-checkmark" />
                   <span class="truncate">{{ term.statusLabel || '不可领取' }}</span>

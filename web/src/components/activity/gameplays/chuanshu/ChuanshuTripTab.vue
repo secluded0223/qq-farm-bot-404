@@ -668,7 +668,9 @@ function submitInvite() {
         </div>
         <div>
           <dt>我的邀请码</dt>
-          <dd class="hero__code">{{ inviteCode ? inviteCode.slice(0, 8) : '—' }}</dd>
+          <dd class="hero__code">
+            {{ inviteCode ? inviteCode.slice(0, 8) : '—' }}
+          </dd>
         </div>
       </dl>
     </section>
@@ -750,196 +752,198 @@ function submitInvite() {
       </div>
 
       <div class="picker__grid">
-      <div class="field">
-        <div class="field__head">
-          <span class="field__title">食物<em>必选</em></span>
-          <span class="field__hint">可带多份，时长按份数叠加</span>
-        </div>
-        <div class="picks picks--food">
-          <div
-            v-for="food in foods"
-            :key="food.id"
-            class="pick pick--food"
-            :class="{ 'pick--on': foodId === food.id, 'pick--off': !food.unlocked }"
-            role="button"
-            :aria-label="`选中 ${food.name}`"
-            :tabindex="foodUsable(food) ? 0 : -1"
-            @click="selectFood(food)"
-            @keydown.enter.prevent="selectFood(food)"
-            @keydown.space.prevent="selectFood(food)"
-          >
-            <span class="pick__art">
-              <img v-if="food.image" :src="travelAsset(food.image)" alt="" loading="lazy">
-              <span v-else class="pick__art-text">{{ food.name.slice(0, 1) }}</span>
-              <em
-                v-if="food.rarity >= 3"
-                class="pick__rarity"
-                :style="{ background: rarityColor(food) }"
-              >{{ food.rarity }}★</em>
-            </span>
-            <span class="pick__body">
-              <b>{{ food.name }}</b>
-              <small>{{ durationShort(food.travelMinutes) }}/份</small>
-              <small class="pick__stock">库存 {{ food.owned }}</small>
-              <small v-if="!food.unlocked" class="pick__lock">Lv.{{ food.unlockLevel }} 解锁</small>
-              <small v-else-if="food.price > 0" class="pick__price">
-                <span class="cur" :class="food.shop?.currencyId === '1004' ? 'cur--diamond' : 'cur--gold'">{{ food.currency || '金币' }}</span>
-                {{ priceText(food.price) }}/份
-              </small>
-            </span>
-            <button
-              v-if="canBuyFood(food)"
-              type="button"
-              class="pick__buy"
-              :aria-label="`购买 ${food.name}`"
-              :title="`购买 ${food.name}（${food.currency || '金币'} ${priceText(food.price)}/份）`"
-              @click.stop="openBuy(food)"
-            >购买</button>
+        <div class="field">
+          <div class="field__head">
+            <span class="field__title">食物<em>必选</em></span>
+            <span class="field__hint">可带多份，时长按份数叠加</span>
           </div>
-        </div>
-
-        <div v-if="selectedFood" class="portion">
-        <div class="portion__label">
-          <b>{{ selectedFood.name }}</b>
-          <small>单份 {{ durationShort(selectedFood.travelMinutes) }} · 最多 {{ maxPortion }} 份</small>
-        </div>
-        <div class="stepper">
-          <button type="button" :disabled="foodCount <= 1" @click="setCount(foodCount - 1)">
-            −
-          </button>
-          <b>{{ foodCount }}</b>
-          <button type="button" :disabled="foodCount >= maxPortion" @click="setCount(foodCount + 1)">
-            ＋
-          </button>
-        </div>
-        <div class="portion__total">
-          <span>行程时长</span>
-          <b>{{ durationText(totalMinutes * 60) }}</b>
-        </div>
-        </div>
-      </div>
-
-      <div class="field">
-        <div class="field__head">
-          <span class="field__title">玩具<em>可选</em></span>
-          <span class="field__hint">只带 1 个，影响事件概率</span>
-        </div>
-        <div class="picks picks--toy">
-          <button
-            v-for="toy in toys"
-            :key="toy.id"
-            type="button"
-            class="pick pick--sm"
-            :class="{ 'pick--on': toyId === toy.id, 'pick--off': Number(toy.count) <= 0 }"
-            :disabled="Number(toy.count) <= 0"
-            :title="toyId === toy.id ? '再次点击取消带玩具' : ''"
-            @click="toggleToy(toy.id)"
-          >
-            <span class="pick__art">
-              <img v-if="toy.image" :src="travelAsset(toy.image)" alt="" loading="lazy">
-              <span v-else class="pick__art-text">{{ toy.name.slice(0, 1) }}</span>
-            </span>
-            <span class="pick__body">
-              <b>{{ toy.name }}</b>
-              <small>{{ toy.desc || toy.type }}</small>
-              <small class="pick__stock">库存 {{ toy.count }}</small>
-            </span>
-          </button>
-        </div>
-      </div>
-
-      <div class="field">
-        <div class="field__head">
-          <span class="field__title">宠物犬<em>必选</em></span>
-          <span class="field__hint">能出游的狗带「加快」加成；休息中的狗也能点「看护」，守护中的要先收回才能出游</span>
-        </div>
-
-        <div v-if="guardDog" class="guardbar">
-          <img class="guardbar__art" :src="travelAsset(guardDog.image)" alt="">
-          <div class="guardbar__text">
-            <b>{{ guardDog.name }} 正在农场守护</b>
-            <small>收回后这只狗就能出门旅行</small>
-          </div>
-          <button type="button" class="guardbar__btn" :disabled="busy.withdrawDog" @click="emit('withdraw-dog')">
-            {{ busy.withdrawDog ? '收回中…' : '收回宠物' }}
-          </button>
-        </div>
-
-        <div class="picks picks--dog">
-          <div
-            v-for="dog in dogs"
-            :key="dog.id"
-            class="pick pick--dog"
-            :class="[
-              `pick--${dogTone(dog)}`,
-              {
-                'pick--on': dogId === dog.id && !dogBlocked(dog).value,
-                // 这张卡上有可执行动作（收回 / 启用看护）：按钮用主色，别跟着卡片一起灰
-                'pick--action': dog.guarding || canGuard(dog),
-              },
-            ]"
-            role="button"
-            :tabindex="dogBlocked(dog).value ? -1 : 0"
-            @click="!dogBlocked(dog).value && (dogId = dog.id)"
-            @keydown.enter="!dogBlocked(dog).value && (dogId = dog.id)"
-          >
-            <span class="pick__art">
-              <img
-                v-if="dog.image"
-                :src="travelAsset(dog.image)"
-                alt=""
-                loading="lazy"
+          <div class="picks picks--food">
+            <div
+              v-for="food in foods"
+              :key="food.id"
+              class="pick pick--food"
+              :class="{ 'pick--on': foodId === food.id, 'pick--off': !food.unlocked }"
+              role="button"
+              :aria-label="`选中 ${food.name}`"
+              :tabindex="foodUsable(food) ? 0 : -1"
+              @click="selectFood(food)"
+              @keydown.enter.prevent="selectFood(food)"
+              @keydown.space.prevent="selectFood(food)"
+            >
+              <span class="pick__art">
+                <img v-if="food.image" :src="travelAsset(food.image)" alt="" loading="lazy">
+                <span v-else class="pick__art-text">{{ food.name.slice(0, 1) }}</span>
+                <em
+                  v-if="food.rarity >= 3"
+                  class="pick__rarity"
+                  :style="{ background: rarityColor(food) }"
+                >{{ food.rarity }}★</em>
+              </span>
+              <span class="pick__body">
+                <b>{{ food.name }}</b>
+                <small>{{ durationShort(food.travelMinutes) }}/份</small>
+                <small class="pick__stock">库存 {{ food.owned }}</small>
+                <small v-if="!food.unlocked" class="pick__lock">Lv.{{ food.unlockLevel }} 解锁</small>
+                <small v-else-if="food.price > 0" class="pick__price">
+                  <span class="cur" :class="food.shop?.currencyId === '1004' ? 'cur--diamond' : 'cur--gold'">{{ food.currency || '金币' }}</span>
+                  {{ priceText(food.price) }}/份
+                </small>
+              </span>
+              <button
+                v-if="canBuyFood(food)"
+                type="button"
+                class="pick__buy"
+                :aria-label="`购买 ${food.name}`"
+                :title="`购买 ${food.name}（${food.currency || '金币'} ${priceText(food.price)}/份）`"
+                @click.stop="openBuy(food)"
               >
-              <span v-else class="pick__art-text">{{ dog.name.slice(0, 1) }}</span>
-            </span>
-            <span class="pick__body">
-              <b>{{ dog.name }}</b>
-              <small>旅行加快 +{{ dog.speedBonus }}%</small>
-              <span v-if="dog.skillList?.length" class="pick__skills">
-                <em v-for="skill in dog.skillList" :key="skill.id" :title="skill.desc">{{ skill.name }}</em>
-              </span>
-              <span class="pick__badges">
-                <em v-if="!dog.unlocked" class="badge badge--lock">未获得</em>
-                <em v-else-if="dog.guarding" class="badge badge--guard" title="在农场守护中，收回后才能出游">守护中</em>
-                <em
-                  v-else-if="dog.busy"
-                  class="badge badge--busy"
-                  :title="`${dog.name}正在旅途中，归家领取后才能再出门`"
-                >
-                  旅行中
-                </em>
-                <em
-                  v-else-if="isResting(dog)"
-                  class="badge badge--busy badge--clock"
-                  :title="`旅行回来要休息，${restClock(restLeft(dog))} 后才能再出游`"
-                >
-                  休息中 {{ restClock(restLeft(dog)) }}
-                </em>
-                <em v-else-if="dog.fatigued" class="badge badge--busy" title="刚结束行程，休息后才能再出门">疲劳中</em>
-                <em v-else class="badge badge--ok">可出游</em>
-              </span>
-            </span>
+                购买
+              </button>
+            </div>
+          </div>
+
+          <div v-if="selectedFood" class="portion">
+            <div class="portion__label">
+              <b>{{ selectedFood.name }}</b>
+              <small>单份 {{ durationShort(selectedFood.travelMinutes) }} · 最多 {{ maxPortion }} 份</small>
+            </div>
+            <div class="stepper">
+              <button type="button" :disabled="foodCount <= 1" @click="setCount(foodCount - 1)">
+                −
+              </button>
+              <b>{{ foodCount }}</b>
+              <button type="button" :disabled="foodCount >= maxPortion" @click="setCount(foodCount + 1)">
+                ＋
+              </button>
+            </div>
+            <div class="portion__total">
+              <span>行程时长</span>
+              <b>{{ durationText(totalMinutes * 60) }}</b>
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field__head">
+            <span class="field__title">玩具<em>可选</em></span>
+            <span class="field__hint">只带 1 个，影响事件概率</span>
+          </div>
+          <div class="picks picks--toy">
             <button
-              v-if="dog.guarding"
+              v-for="toy in toys"
+              :key="toy.id"
               type="button"
-              class="pick__recall"
-              :disabled="busy.withdrawDog"
-              @click.stop="emit('withdraw-dog')"
+              class="pick pick--sm"
+              :class="{ 'pick--on': toyId === toy.id, 'pick--off': Number(toy.count) <= 0 }"
+              :disabled="Number(toy.count) <= 0"
+              :title="toyId === toy.id ? '再次点击取消带玩具' : ''"
+              @click="toggleToy(toy.id)"
             >
-              {{ busy.withdrawDog ? '收回中…' : '收回' }}
-            </button>
-            <button
-              v-else-if="canGuard(dog)"
-              type="button"
-              class="pick__guard"
-              :disabled="busy.deployDog"
-              @click.stop="emit('deploy-dog', dog.id)"
-            >
-              {{ busy.deployDog ? '启用中…' : '启用看护' }}
+              <span class="pick__art">
+                <img v-if="toy.image" :src="travelAsset(toy.image)" alt="" loading="lazy">
+                <span v-else class="pick__art-text">{{ toy.name.slice(0, 1) }}</span>
+              </span>
+              <span class="pick__body">
+                <b>{{ toy.name }}</b>
+                <small>{{ toy.desc || toy.type }}</small>
+                <small class="pick__stock">库存 {{ toy.count }}</small>
+              </span>
             </button>
           </div>
         </div>
-      </div>
+
+        <div class="field">
+          <div class="field__head">
+            <span class="field__title">宠物犬<em>必选</em></span>
+            <span class="field__hint">能出游的狗带「加快」加成；休息中的狗也能点「看护」，守护中的要先收回才能出游</span>
+          </div>
+
+          <div v-if="guardDog" class="guardbar">
+            <img class="guardbar__art" :src="travelAsset(guardDog.image)" alt="">
+            <div class="guardbar__text">
+              <b>{{ guardDog.name }} 正在农场守护</b>
+              <small>收回后这只狗就能出门旅行</small>
+            </div>
+            <button type="button" class="guardbar__btn" :disabled="busy.withdrawDog" @click="emit('withdraw-dog')">
+              {{ busy.withdrawDog ? '收回中…' : '收回宠物' }}
+            </button>
+          </div>
+
+          <div class="picks picks--dog">
+            <div
+              v-for="dog in dogs"
+              :key="dog.id"
+              class="pick pick--dog"
+              :class="[
+                `pick--${dogTone(dog)}`,
+                {
+                  'pick--on': dogId === dog.id && !dogBlocked(dog).value,
+                  // 这张卡上有可执行动作（收回 / 启用看护）：按钮用主色，别跟着卡片一起灰
+                  'pick--action': dog.guarding || canGuard(dog),
+                },
+              ]"
+              role="button"
+              :tabindex="dogBlocked(dog).value ? -1 : 0"
+              @click="!dogBlocked(dog).value && (dogId = dog.id)"
+              @keydown.enter="!dogBlocked(dog).value && (dogId = dog.id)"
+            >
+              <span class="pick__art">
+                <img
+                  v-if="dog.image"
+                  :src="travelAsset(dog.image)"
+                  alt=""
+                  loading="lazy"
+                >
+                <span v-else class="pick__art-text">{{ dog.name.slice(0, 1) }}</span>
+              </span>
+              <span class="pick__body">
+                <b>{{ dog.name }}</b>
+                <small>旅行加快 +{{ dog.speedBonus }}%</small>
+                <span v-if="dog.skillList?.length" class="pick__skills">
+                  <em v-for="skill in dog.skillList" :key="skill.id" :title="skill.desc">{{ skill.name }}</em>
+                </span>
+                <span class="pick__badges">
+                  <em v-if="!dog.unlocked" class="badge badge--lock">未获得</em>
+                  <em v-else-if="dog.guarding" class="badge badge--guard" title="在农场守护中，收回后才能出游">守护中</em>
+                  <em
+                    v-else-if="dog.busy"
+                    class="badge badge--busy"
+                    :title="`${dog.name}正在旅途中，归家领取后才能再出门`"
+                  >
+                    旅行中
+                  </em>
+                  <em
+                    v-else-if="isResting(dog)"
+                    class="badge badge--busy badge--clock"
+                    :title="`旅行回来要休息，${restClock(restLeft(dog))} 后才能再出游`"
+                  >
+                    休息中 {{ restClock(restLeft(dog)) }}
+                  </em>
+                  <em v-else-if="dog.fatigued" class="badge badge--busy" title="刚结束行程，休息后才能再出门">疲劳中</em>
+                  <em v-else class="badge badge--ok">可出游</em>
+                </span>
+              </span>
+              <button
+                v-if="dog.guarding"
+                type="button"
+                class="pick__recall"
+                :disabled="busy.withdrawDog"
+                @click.stop="emit('withdraw-dog')"
+              >
+                {{ busy.withdrawDog ? '收回中…' : '收回' }}
+              </button>
+              <button
+                v-else-if="canGuard(dog)"
+                type="button"
+                class="pick__guard"
+                :disabled="busy.deployDog"
+                @click.stop="emit('deploy-dog', dog.id)"
+              >
+                {{ busy.deployDog ? '启用中…' : '启用看护' }}
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="picker__foot">
@@ -1009,7 +1013,7 @@ function submitInvite() {
                 >
                   {{ running ? '行程中' : '去准备' }}
                 </button>
-                  </div>
+              </div>
             </li>
           </ul>
           <p v-else class="empty-line">
@@ -1148,9 +1152,15 @@ function submitInvite() {
     <Teleport to="body">
       <div v-if="buyFoodTarget" class="ask ask--purchase" @click.self="closeBuy">
         <section ref="buyDialog" class="buy" role="dialog" aria-modal="true" aria-labelledby="travel-buy-title" tabindex="-1">
-          <button type="button" class="buy__close" aria-label="关闭购买窗口" :disabled="busy.buyFood" @click="closeBuy">×</button>
-          <div class="buy__eyebrow">宠物旅行 · 行囊补给</div>
-          <h3 id="travel-buy-title" class="buy__title">补充旅行食物</h3>
+          <button type="button" class="buy__close" aria-label="关闭购买窗口" :disabled="busy.buyFood" @click="closeBuy">
+            ×
+          </button>
+          <div class="buy__eyebrow">
+            宠物旅行 · 行囊补给
+          </div>
+          <h3 id="travel-buy-title" class="buy__title">
+            补充旅行食物
+          </h3>
           <div class="buy__item">
             <span class="buy__art">
               <img v-if="buyFoodTarget.image" :src="travelAsset(buyFoodTarget.image)" alt="">
@@ -1162,7 +1172,9 @@ function submitInvite() {
             </div>
           </div>
           <div class="buy__stepper">
-            <button type="button" :disabled="buyCount <= 1" @click="buyCount = Math.max(1, buyCount - 1)">−</button>
+            <button type="button" :disabled="buyCount <= 1" @click="buyCount = Math.max(1, buyCount - 1)">
+              −
+            </button>
             <span class="buy__track">
               <input
                 v-model.number="buyCountClamped"
@@ -1173,8 +1185,12 @@ function submitInvite() {
                 :aria-label="`购买数量，最多 ${buyMax} 份`"
               >
             </span>
-            <button type="button" :disabled="buyCount >= buyMax" @click="buyCount = Math.min(buyMax, buyCount + 1)">＋</button>
-            <button type="button" class="buy__max" @click="buyCount = buyMax">最多</button>
+            <button type="button" :disabled="buyCount >= buyMax" @click="buyCount = Math.min(buyMax, buyCount + 1)">
+              ＋
+            </button>
+            <button type="button" class="buy__max" @click="buyCount = buyMax">
+              最多
+            </button>
           </div>
           <div class="buy__sum">
             <span>购买数量：<b>{{ buyCount }}</b> 份</span>
@@ -1185,7 +1201,9 @@ function submitInvite() {
           </div>
           <p class="buy__balance" :class="{ 'buy__balance--low': !buyEnough }">
             当前余额 {{ buyBalance.toLocaleString('zh-CN') }} {{ buyCurrency }}
-            <template v-if="!buyEnough"> · 还差 {{ (buyTotal - buyBalance).toLocaleString('zh-CN') }}</template>
+            <template v-if="!buyEnough">
+              · 还差 {{ (buyTotal - buyBalance).toLocaleString('zh-CN') }}
+            </template>
           </p>
           <button
             type="button"
@@ -1236,7 +1254,9 @@ function submitInvite() {
   background-image:
     linear-gradient(180deg, var(--hero-veil-top) 0%, var(--hero-veil-mid) 58%, var(--hero-veil-bottom) 100%),
     var(--hero-art);
-  background-position: center, center 58%;
+  background-position:
+    center,
+    center 58%;
   background-size: auto, cover;
   background-repeat: no-repeat, no-repeat;
   box-shadow: var(--ui-shadow-sm);
@@ -1350,7 +1370,11 @@ function submitInvite() {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--chuanshu-accent) 55%, transparent), var(--chuanshu-accent));
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--chuanshu-accent) 55%, transparent),
+    var(--chuanshu-accent)
+  );
   transition: width 0.4s ease;
 }
 .levelbar__exp {
@@ -1455,7 +1479,11 @@ function submitInvite() {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--chuanshu-accent) 62%, transparent), var(--chuanshu-accent));
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--chuanshu-accent) 62%, transparent),
+    var(--chuanshu-accent)
+  );
   transition: width 0.6s ease;
 }
 .hero__facts {
@@ -1593,9 +1621,11 @@ function submitInvite() {
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, #c9a227 40%, var(--ui-border));
   border-radius: 12px;
-  background: linear-gradient(100deg,
+  background: linear-gradient(
+    100deg,
     color-mix(in srgb, #f6e6b6 55%, var(--ui-surface-solid)),
-    var(--ui-surface-solid));
+    var(--ui-surface-solid)
+  );
 }
 .mailbox__badge {
   display: grid;
@@ -1922,7 +1952,10 @@ function submitInvite() {
   background: var(--ui-surface-solid);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    transform 0.15s ease;
 }
 /* 只有「能选中」的卡才给抬升反馈；未获得/休息/旅行中/守护中都不该看起来可点 */
 .pick:hover:not(.pick--off):not(.pick--lock):not(.pick--rest):not(.pick--trip):not(.pick--guard) {
@@ -2128,7 +2161,11 @@ function submitInvite() {
   font-weight: 600;
   line-height: 16px;
   cursor: pointer;
-  transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease,
+    color 0.15s ease;
 }
 .pick__recall {
   border: 1px solid color-mix(in srgb, #b4762b 52%, transparent);
@@ -2342,7 +2379,9 @@ function submitInvite() {
   color: #fff;
   background: var(--ui-primary);
   cursor: pointer;
-  transition: filter 0.16s ease, transform 0.16s ease;
+  transition:
+    filter 0.16s ease,
+    transform 0.16s ease;
 }
 .picker__summary-title {
   width: 100%;
@@ -2470,7 +2509,9 @@ function submitInvite() {
   border: 1px solid var(--ui-border);
   border-radius: 10px;
   background: var(--ui-surface-soft);
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
 }
 .person:hover {
   border-color: var(--ui-border-strong);
@@ -2613,7 +2654,9 @@ function submitInvite() {
   background: var(--ui-surface-soft);
   outline: none;
   appearance: none;
-  transition: border-color 0.15s ease, width 0.18s ease;
+  transition:
+    border-color 0.15s ease,
+    width 0.18s ease;
 }
 .company__search:focus {
   width: 148px;
@@ -2631,7 +2674,10 @@ function submitInvite() {
   background: var(--ui-surface-solid);
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
 }
 .company__uid:hover {
   color: var(--ui-ink);
@@ -2708,7 +2754,9 @@ function submitInvite() {
   background: var(--surface-2);
   cursor: pointer;
 }
-.buy__close:hover { color: var(--text-1); }
+.buy__close:hover {
+  color: var(--text-1);
+}
 .buy__close:focus-visible,
 .buy__stepper button:focus-visible,
 .buy__max:focus-visible,
@@ -2752,8 +2800,13 @@ function submitInvite() {
   height: 100%;
   object-fit: contain;
 }
-.buy__meta { min-width: 0; }
-.buy__meta b { font-size: 14px; color: var(--text-1); }
+.buy__meta {
+  min-width: 0;
+}
+.buy__meta b {
+  font-size: 14px;
+  color: var(--text-1);
+}
 .buy__meta p {
   margin: 4px 0 0;
   font-size: 12px;
@@ -2784,9 +2837,18 @@ function submitInvite() {
   background: var(--surface-2);
   cursor: not-allowed;
 }
-.buy__stepper .buy__max { font-size: 12px; }
-.buy__track { flex: 1; display: flex; align-items: center; }
-.buy__track input { width: 100%; accent-color: var(--theme-primary); }
+.buy__stepper .buy__max {
+  font-size: 12px;
+}
+.buy__track {
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+.buy__track input {
+  width: 100%;
+  accent-color: var(--theme-primary);
+}
 .buy__sum {
   display: flex;
   align-items: center;
@@ -2797,7 +2859,10 @@ function submitInvite() {
   font-size: 13px;
   color: var(--text-2);
 }
-.buy__sum b { color: var(--text-1); font-size: 14px; }
+.buy__sum b {
+  color: var(--text-1);
+  font-size: 14px;
+}
 .buy__price {
   display: inline-flex;
   align-items: center;
@@ -2811,7 +2876,9 @@ function submitInvite() {
   text-align: right;
   color: var(--text-2);
 }
-.buy__balance--low { color: var(--color-danger, #c2413b); }
+.buy__balance--low {
+  color: var(--color-danger, #c2413b);
+}
 .buy__ok {
   width: 100%;
   min-height: 44px;
@@ -2824,7 +2891,9 @@ function submitInvite() {
   background: var(--theme-primary);
   cursor: pointer;
 }
-.buy__ok:hover:not(:disabled) { filter: brightness(1.06); }
+.buy__ok:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
 .buy__ok:disabled {
   color: var(--text-3);
   background: var(--surface-2);
@@ -2846,7 +2915,10 @@ function submitInvite() {
   line-height: 1.3;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
 }
 .pick__buy:hover {
   background: var(--chuanshu-accent);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import type { SegmentedOption } from '@/components/ui/SegmentedTabs.vue'
 import { computed } from 'vue'
 import SegmentedTabs from '@/components/ui/SegmentedTabs.vue'
-import type { SegmentedOption } from '@/components/ui/SegmentedTabs.vue'
 
 export type FriendTabKey = 'friends' | 'closefriends' | 'blacklist' | 'visitors' | 'stealblacklist'
 

@@ -56,11 +56,11 @@ function isCurrent(activity: any) {
         当前牧场没有活动。
       </div>
 
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      <div class="grid grid-cols-1 gap-3 2xl:grid-cols-4 sm:grid-cols-2 xl:grid-cols-3">
         <div
           v-for="activity in sorted"
           :key="activity.id"
-          class="flex h-full min-w-0 flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+          class="h-full min-w-0 flex flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
           :class="isCurrent(activity) ? '' : 'opacity-70'"
         >
           <div class="flex items-start justify-between gap-2">

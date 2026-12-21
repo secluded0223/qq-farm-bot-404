@@ -23,10 +23,10 @@ const searchKeyword = defineModel<string>('searchKeyword', { required: true })
         v-model="searchKeyword"
         type="text"
         placeholder="搜索好友..."
-        class="h-9 w-full border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] py-2 pl-9 pr-3 text-sm text-[var(--text-1)] outline-none transition-colors placeholder:text-[var(--text-3)] focus:border-[var(--theme-primary)]"
+        class="h-9 w-full border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] py-2 pl-9 pr-3 text-sm text-[var(--text-1)] outline-none transition-colors focus:border-[var(--theme-primary)] placeholder:text-[var(--text-3)]"
       >
     </div>
-    <div class="flex flex-wrap items-center gap-3 text-[var(--text-meta)] text-[var(--text-3)]">
+    <div class="flex flex-wrap items-center gap-3 text-[var(--text-3)] text-[var(--text-meta)]">
       <span v-if="activeTab === 'friends' && friendsCount">
         共 {{ filteredFriendsCount }}/{{ friendsCount }} 名好友
       </span>

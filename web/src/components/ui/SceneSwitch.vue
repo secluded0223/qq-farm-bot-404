@@ -23,7 +23,7 @@ const target = computed(() => (scene.value === 'farm'
 <template>
   <button
     type="button"
-    class="h-9 min-w-9 flex flex-none items-center justify-center gap-1.5 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] px-2 text-[0.8125rem] text-[var(--text-1)] font-medium transition-colors sm:px-3 hover:bg-[var(--surface-2)]"
+    class="h-9 min-w-9 flex flex-none items-center justify-center gap-1.5 border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] px-2 text-[0.8125rem] text-[var(--text-1)] font-medium transition-colors hover:bg-[var(--surface-2)] sm:px-3"
     :aria-label="target.label"
     :title="target.label"
     @click="sceneStore.setScene(target.value)"

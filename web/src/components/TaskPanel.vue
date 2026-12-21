@@ -67,7 +67,7 @@ function formatTaskProgress(task: any) {
     <DailyOverview :daily-gifts="dailyGifts" />
 
     <!-- Growth Task -->
-    <div class="flex flex-col ui-card p-4">
+    <div class="ui-card flex flex-col p-4">
       <div class="mb-3 flex items-center justify-between">
         <h3 class="flex items-center gap-2 font-medium">
           <div class="i-carbon-growth text-green-500" />

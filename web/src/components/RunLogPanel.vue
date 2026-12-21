@@ -7,17 +7,17 @@ import BaseButton from '@/components/ui/BaseButton.vue'
 import BaseInput from '@/components/ui/BaseInput.vue'
 import BaseSelect from '@/components/ui/BaseSelect.vue'
 import {
+  buildEventLabelMap,
+  getModulePath,
   LOG_CACHE_LIMIT,
   LOG_EVENTS,
   LOG_LEVELS,
   LOG_MODULES,
   PARENT_MODULE_QUERY,
-  SUBMODULES_BY_PARENT,
   SUBMODULE_BY_MODULE,
   SUBMODULE_BY_TAG,
   SUBMODULE_EVENTS,
-  buildEventLabelMap,
-  getModulePath,
+  SUBMODULES_BY_PARENT,
 } from '@/constants/log-filters'
 import { useAccountStore } from '@/stores/account'
 import { useStatusStore } from '@/stores/status'
@@ -58,12 +58,14 @@ const hasActiveLogFilter = computed(() =>
 
 // 二级子模块选项：有父模块时跟随父模块；无父模块时展示全部子模块（去重）
 const submoduleOptions = computed(() => {
-  if (filter.module) return SUBMODULES_BY_PARENT[filter.module] || []
+  if (filter.module)
+    return SUBMODULES_BY_PARENT[filter.module] || []
   const seen = new Set<string>()
   const all: typeof LOG_MODULES = [{ label: '所有子模块', value: '' }]
   for (const list of Object.values(SUBMODULES_BY_PARENT)) {
     for (const opt of list) {
-      if (!opt.value || seen.has(opt.value)) continue
+      if (!opt.value || seen.has(opt.value))
+        continue
       seen.add(opt.value)
       all.push(opt)
     }
@@ -79,19 +81,23 @@ watch(() => filter.module, () => {
 // 二级子模块匹配：按 module 或 event 白名单（前端过滤，后端接口不变）
 function logMatchesSubmoduleKey(log: any, key: string): boolean {
   const byModule = SUBMODULE_BY_MODULE[key]
-  if (byModule && String(log?.meta?.module || '') === byModule) return true
+  if (byModule && String(log?.meta?.module || '') === byModule)
+    return true
   const byTag = SUBMODULE_BY_TAG[key]
-  if (byTag && String(log?.tag || '') === byTag) return true
+  if (byTag && String(log?.tag || '') === byTag)
+    return true
   const events = SUBMODULE_EVENTS[key]
-  if (events && events.includes(String(log?.meta?.event || ''))) return true
+  if (events && events.includes(String(log?.meta?.event || '')))
+    return true
   return false
 }
 function matchSubmodule(log: any): boolean {
-  if (!filter.submodule) return true
-  if (filter.module) return logMatchesSubmoduleKey(log, `${filter.module}:${filter.submodule}`)
+  if (!filter.submodule)
+    return true
+  if (filter.module)
+    return logMatchesSubmoduleKey(log, `${filter.module}:${filter.submodule}`)
   // 未指定父模块：跨所有父模块按子模块 value 匹配
-  return Object.keys(SUBMODULE_EVENTS).concat(Object.keys(SUBMODULE_BY_MODULE))
-    .some(key => key.endsWith(`:${filter.submodule}`) && logMatchesSubmoduleKey(log, key))
+  return Object.keys(SUBMODULE_EVENTS).concat(Object.keys(SUBMODULE_BY_MODULE)).some(key => key.endsWith(`:${filter.submodule}`) && logMatchesSubmoduleKey(log, key))
 }
 
 // 不在聚合前截断：逐块务农日志密集，先截断会把可聚合的原始行切掉，
@@ -127,12 +133,14 @@ function getEventLabel(event?: string) {
 function logDateKey(log: any): string {
   const raw = String(log?.time || '')
   const d = raw ? new Date(raw.replace(' ', 'T')) : new Date()
-  if (Number.isNaN(d.getTime())) return ''
+  if (Number.isNaN(d.getTime()))
+    return ''
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 function dateLabel(dateKey: string): string {
   const [y, m, d] = dateKey.split('-')
-  if (!y || !m || !d) return dateKey
+  if (!y || !m || !d)
+    return dateKey
   const today = logDateKey({ time: new Date().toISOString() })
   return dateKey === today ? `今天 · ${Number(m)}月${Number(d)}日` : `${y}年${Number(m)}月${Number(d)}日`
 }
@@ -161,7 +169,8 @@ function cycleTs(log: any): number {
 // 找出从 i 开始的一个完整循环块 {logs, endIdx, inners}，失败返回 null。
 // inners = 块内被跳过的非循环日志，必须随聚合一起保留，否则会吞日志。
 function findCycle(logs: any[], i: number): { logs: any[], endIdx: number, inners: any[] } | null {
-  if (String(logs[i]?.meta?.event || '') !== CYCLE_EVENTS[0]) return null
+  if (String(logs[i]?.meta?.event || '') !== CYCLE_EVENTS[0])
+    return null
   const block: any[] = [logs[i]]
   const inners: any[] = []
   let j = i + 1
@@ -170,14 +179,17 @@ function findCycle(logs: any[], i: number): { logs: any[], endIdx: number, inner
     for (let k = j; k < logs.length; k++) {
       if (String(logs[k]?.meta?.event || '') === CYCLE_EVENTS[step]) { found = k; break }
     }
-    if (found < 0) return null
+    if (found < 0)
+      return null
     // j..found-1 是被跳过的非循环日志，收集起来
     for (let k = j; k < found; k++) inners.push(logs[k])
     block.push(logs[found])
     j = found + 1
   }
-  if (block.length !== CYCLE_EVENTS.length) return null
-  if (cycleTs(block[block.length - 1]) - cycleTs(block[0]) > CYCLE_WINDOW_MS) return null
+  if (block.length !== CYCLE_EVENTS.length)
+    return null
+  if (cycleTs(block[block.length - 1]) - cycleTs(block[0]) > CYCLE_WINDOW_MS)
+    return null
   return { logs: block, endIdx: j, inners }
 }
 
@@ -193,7 +205,8 @@ function mergeCycles(blocks: any[][]): any[] {
   const last = cycles[cycles.length - 1]
 
   // 收获循环放最前（铲除植物之后、选择种子之前）：它是本轮先收获上一批的状态
-  if (harvest) out.push({ ...harvest })
+  if (harvest)
+    out.push({ ...harvest })
 
   // 选择种子：取第一条（各轮相同）
   out.push({ ...base(0), msg: pickMsg(0) })
@@ -264,7 +277,7 @@ const logGroups = computed<LogGroup[]>(() => {
   const collapsed = collapseCycles(allLogs.value).slice(-props.maxLogs)
   for (const log of collapsed) {
     const level = getLogLevel(log)
-    const signature = `${props.levelInSignature ? level + '|' : ''}${log.tag}|${log.meta?.event || ''}|${String(log.msg || '').replace(/\d+/g, '#')}`
+    const signature = `${props.levelInSignature ? `${level}|` : ''}${log.tag}|${log.meta?.event || ''}|${String(log.msg || '').replace(/\d+/g, '#')}`
     const last = groups[groups.length - 1]
     if (last && last.key === signature) {
       last.count += 1
@@ -279,7 +292,8 @@ const logGroups = computed<LogGroup[]>(() => {
 
 // 跨天分隔：每个 group 前判断日期是否变化
 function showDateDivider(index: number): boolean {
-  if (index === 0) return true
+  if (index === 0)
+    return true
   const cur = logGroups.value[index]
   const prev = logGroups.value[index - 1]
   return !!cur && !!prev && cur.dateKey !== prev.dateKey
@@ -291,18 +305,24 @@ function toggleGroup(key: string) { expandedGroups[key] = !expandedGroups[key] }
 // 关键词输入即筛（防抖 300ms）
 let keywordTimer: ReturnType<typeof setTimeout> | undefined
 watch(() => filter.keyword, () => {
-  if (keywordTimer) clearTimeout(keywordTimer)
+  if (keywordTimer)
+    clearTimeout(keywordTimer)
   keywordTimer = setTimeout(() => { loadLogs(true) }, 300)
 })
 
 interface ActiveFilterChip { key: keyof typeof filter, label: string }
 const activeFilterChips = computed<ActiveFilterChip[]>(() => {
   const chips: ActiveFilterChip[] = []
-  if (filter.module) chips.push({ key: 'module', label: `模块：${modules.find(m => m.value === filter.module)?.label || filter.module}` })
-  if (filter.submodule) chips.push({ key: 'submodule', label: `子模块：${submoduleOptions.value.find(s => s.value === filter.submodule)?.label || filter.submodule}` })
-  if (filter.event) chips.push({ key: 'event', label: `事件：${events.find(e => e.value === filter.event)?.label || filter.event}` })
-  if (filter.level) chips.push({ key: 'level', label: `等级：${levels.find(l => l.value === filter.level)?.label || filter.level}` })
-  if (filter.keyword) chips.push({ key: 'keyword', label: `关键词：${filter.keyword}` })
+  if (filter.module)
+    chips.push({ key: 'module', label: `模块：${modules.find(m => m.value === filter.module)?.label || filter.module}` })
+  if (filter.submodule)
+    chips.push({ key: 'submodule', label: `子模块：${submoduleOptions.value.find(s => s.value === filter.submodule)?.label || filter.submodule}` })
+  if (filter.event)
+    chips.push({ key: 'event', label: `事件：${events.find(e => e.value === filter.event)?.label || filter.event}` })
+  if (filter.level)
+    chips.push({ key: 'level', label: `等级：${levels.find(l => l.value === filter.level)?.label || filter.level}` })
+  if (filter.keyword)
+    chips.push({ key: 'keyword', label: `关键词：${filter.keyword}` })
   return chips
 })
 function removeFilter(key: keyof typeof filter) {
@@ -319,7 +339,8 @@ function clearAllLogFilters() {
 }
 
 async function loadLogs(force = false) {
-  if (!currentAccountId.value) return
+  if (!currentAccountId.value)
+    return
   if (force || hasActiveLogFilter.value || !realtimeConnected.value) {
     // 子模块是事件级归类：对 byEvents 型子模块不传 event 给后端，改为拉全量后前端过滤
     const submoduleKey = `${filter.module}:${filter.submodule}`
@@ -354,24 +375,29 @@ watch(hasActiveLogFilter, (enabled) => {
 
 function onLogScroll(e: Event) {
   const el = e.target as HTMLElement
-  if (!el) return
+  if (!el)
+    return
   autoScroll.value = el.scrollHeight - el.scrollTop - el.clientHeight < 50
 }
 
 async function clearLogs() {
-  if (!currentAccountId.value) return
+  if (!currentAccountId.value)
+    return
   clearingLogs.value = true
   try {
     const { data } = await api.delete('/api/logs')
     if (data?.ok) {
       toastStore.success('日志已清空')
       await loadLogs(true)
-    } else {
+    }
+    else {
       toastStore.error(`清空失败: ${data?.error || '未知错误'}`)
     }
-  } catch (e: any) {
+  }
+  catch (e: any) {
     toastStore.error(`清空失败: ${e?.response?.data?.error || e?.message || '请求失败'}`)
-  } finally {
+  }
+  finally {
     clearingLogs.value = false
   }
 }
@@ -379,9 +405,11 @@ async function clearLogs() {
 let logScrollFrame: number | undefined
 function scheduleLogScroll(force = false) {
   nextTick(() => {
-    if (!logContainer.value || (!force && !autoScroll.value) || logScrollFrame !== undefined) return
+    if (!logContainer.value || (!force && !autoScroll.value) || logScrollFrame !== undefined)
+      return
     logScrollFrame = window.requestAnimationFrame(() => {
-      if (logContainer.value) logContainer.value.scrollTop = logContainer.value.scrollHeight
+      if (logContainer.value)
+        logContainer.value.scrollTop = logContainer.value.scrollHeight
       logScrollFrame = undefined
     })
   })
@@ -392,27 +420,31 @@ function scrollToBottom() { scheduleLogScroll(true) }
 onMounted(async () => {
   // 农牧场页面各自默认筛选对应模块；用户手动删除胶囊后当前保持，
   // 但下次切换页面（组件重新挂载）或换账号会重新套用默认筛选。
-  if (props.defaultModule) filter.module = props.defaultModule
+  if (props.defaultModule)
+    filter.module = props.defaultModule
   const filteredBefore = !realtimeLogsEnabled.value
   statusStore.setRealtimeLogsEnabled(!hasActiveLogFilter.value)
   await loadLogs(filteredBefore)
   scrollToBottom()
 })
 onBeforeUnmount(() => {
-  if (keywordTimer) clearTimeout(keywordTimer)
-  if (logScrollFrame !== undefined) window.cancelAnimationFrame(logScrollFrame)
+  if (keywordTimer)
+    clearTimeout(keywordTimer)
+  if (logScrollFrame !== undefined)
+    window.cancelAnimationFrame(logScrollFrame)
 })
 useIntervalFn(loadLogs, 10000)
 
 function formatLogTime(timeStr: string) {
-  if (!timeStr) return ''
+  if (!timeStr)
+    return ''
   const parts = String(timeStr).split(' ')
   return parts.length > 1 ? parts[1] : timeStr
 }
 </script>
 
 <template>
-  <div class="run-log-panel flex min-h-0 flex-1 flex-col">
+  <div class="run-log-panel min-h-0 flex flex-1 flex-col">
     <div class="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
       <h3 class="flex shrink-0 items-center gap-2 whitespace-nowrap text-lg font-bold">
         <span class="i-carbon-document" /> <span>运行日志</span>
@@ -429,7 +461,9 @@ function formatLogTime(timeStr: string) {
             <span class="i-carbon-search" />
           </BaseButton>
           <BaseButton variant="secondary" class="run-log-filters__icon" title="清空日志" aria-label="清空日志" :loading="clearingLogs" @click="clearLogs">
-            <template #icon><span class="i-carbon-trash-can" /></template>
+            <template #icon>
+              <span class="i-carbon-trash-can" />
+            </template>
           </BaseButton>
         </div>
       </div>
@@ -440,14 +474,20 @@ function formatLogTime(timeStr: string) {
       <button v-for="chip in activeFilterChips" :key="chip.key" class="run-log-chip" :title="`移除筛选：${chip.label}`" @click="removeFilter(chip.key)">
         {{ chip.label }} <span class="opacity-60">×</span>
       </button>
-      <button class="run-log-chip-clear" @click="clearAllLogFilters">清除全部</button>
+      <button class="run-log-chip-clear" @click="clearAllLogFilters">
+        清除全部
+      </button>
     </div>
 
     <div class="run-log-list" :class="listClass">
       <div ref="logContainer" class="run-log-scroll" @scroll="onLogScroll">
-        <div v-if="!allLogs.length" class="py-8 text-center text-gray-400">暂无日志</div>
+        <div v-if="!allLogs.length" class="py-8 text-center text-gray-400">
+          暂无日志
+        </div>
         <template v-for="(group, index) in logGroups" :key="group.uid">
-          <div v-if="showDateDivider(index)" class="run-log-date">{{ dateLabel(group.dateKey) }}</div>
+          <div v-if="showDateDivider(index)" class="run-log-date">
+            {{ dateLabel(group.dateKey) }}
+          </div>
           <div class="log-row" :class="[`log-row--${group.level}`, { 'log-row--ranch': isRanchLog(group.log) }]">
             <span class="log-row__time">{{ formatLogTime(group.log.time) }}</span>
             <span class="log-row__tag">{{ getModulePath(group.log) }}</span>
@@ -476,42 +516,195 @@ function formatLogTime(timeStr: string) {
 </template>
 
 <style scoped>
-.run-log-filters { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.run-log-filters__buttons { display: flex; grid-column: 1 / -1; justify-content: flex-end; gap: 8px; }
-.run-log-filters__icon { width: 38px; min-width: 38px; height: 38px; padding: 0 !important; }
-@media (min-width: 640px) {
-  .run-log-filters { grid-template-columns: repeat(5, minmax(0, 8rem)) auto; align-items: center; }
-  .run-log-filters__buttons { grid-column: auto; }
+.run-log-filters {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
-.run-log-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 12px; }
-.run-log-chip { border-radius: 9999px; padding: 3px 9px; font-size: 12px; background: color-mix(in srgb, var(--ui-primary) 12%, transparent); color: var(--ui-primary); }
-.run-log-chip-clear { margin-left: 4px; font-size: 12px; color: var(--ui-primary); }
-.run-log-scroll { min-height: 0; height: 100%; overflow-y: auto; padding: 6px; border-radius: var(--ui-radius-control); background: var(--ui-surface-soft); font-size: 13px; line-height: 1.55; }
-.run-log-list { position: relative; min-height: 0; }
-.run-log-date { padding: 6px 10px 4px; color: var(--ui-subtle); font-size: 11px; font-weight: 600; }
-.log-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; gap: 10px; padding: 5px 8px 5px 10px; border-left: 3px solid transparent; border-radius: 6px; content-visibility: auto; contain-intrinsic-size: auto 28px; }
-.log-row + .log-row { margin-top: 2px; }
-.log-row__time { color: var(--ui-subtle); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; white-space: nowrap; user-select: none; }
-.log-row__tag { min-width: 2.5em; color: var(--ui-muted); font-size: 12px; font-weight: var(--fw-600); white-space: nowrap; }
-.log-row__body { min-width: 0; color: var(--ui-ink); overflow-wrap: anywhere; }
-.log-row__event { margin-right: 6px; color: var(--ui-muted); font-size: 12px; }
-.log-row__event::after { margin-left: 6px; color: var(--ui-subtle); content: '·'; }
-.log-row__repeat { display: inline-block; margin-left: 8px; padding: 0 6px; border-radius: 999px; background: var(--ui-surface-strong); color: var(--ui-muted); font-size: 11px; white-space: nowrap; cursor: pointer; }
-.log-row__repeat:hover { color: var(--ui-primary); }
-.run-log-expanded { margin: 0 8px 6px 40px; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--ui-surface-strong) 60%, transparent); }
-.run-log-expanded__row { display: flex; gap: 10px; padding: 2px 0; font-size: 12px; }
-.run-log-expanded__path { color: var(--ui-muted); white-space: nowrap; }
-.log-row--success { border-left-color: var(--ui-primary); }
-.log-row--success.log-row--ranch { border-left-color: var(--ui-violet); }
-.log-row--warn { border-left-color: var(--ui-warning); background: color-mix(in srgb, var(--ui-warning-soft) 70%, transparent); }
-.log-row--warn .log-row__tag { color: var(--ui-warning); }
-.log-row--error { border-left-color: var(--ui-danger); background: color-mix(in srgb, var(--ui-danger-soft) 80%, transparent); }
-.log-row--error .log-row__tag, .log-row--error .log-row__msg { color: var(--ui-danger); }
-.run-log-to-latest { position: absolute; right: 16px; bottom: 14px; display: flex; align-items: center; gap: 4px; padding: 5px 12px; border-radius: 999px; font-size: 12px; color: var(--ui-ink); background: color-mix(in srgb, var(--ui-surface-strong) 82%, transparent); border: 1px solid var(--ui-border); backdrop-filter: blur(4px); }
-.run-log-to-latest:hover { background: var(--ui-surface-strong); }
+.run-log-filters__buttons {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.run-log-filters__icon {
+  width: 38px;
+  min-width: 38px;
+  height: 38px;
+  padding: 0 !important;
+}
+@media (min-width: 640px) {
+  .run-log-filters {
+    grid-template-columns: repeat(5, minmax(0, 8rem)) auto;
+    align-items: center;
+  }
+  .run-log-filters__buttons {
+    grid-column: auto;
+  }
+}
+.run-log-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+.run-log-chip {
+  border-radius: 9999px;
+  padding: 3px 9px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
+}
+.run-log-chip-clear {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--ui-primary);
+}
+.run-log-scroll {
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-surface-soft);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.run-log-list {
+  position: relative;
+  min-height: 0;
+}
+.run-log-date {
+  padding: 6px 10px 4px;
+  color: var(--ui-subtle);
+  font-size: 11px;
+  font-weight: 600;
+}
+.log-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 8px 5px 10px;
+  border-left: 3px solid transparent;
+  border-radius: 6px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 28px;
+}
+.log-row + .log-row {
+  margin-top: 2px;
+}
+.log-row__time {
+  color: var(--ui-subtle);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  white-space: nowrap;
+  user-select: none;
+}
+.log-row__tag {
+  min-width: 2.5em;
+  color: var(--ui-muted);
+  font-size: 12px;
+  font-weight: var(--fw-600);
+  white-space: nowrap;
+}
+.log-row__body {
+  min-width: 0;
+  color: var(--ui-ink);
+  overflow-wrap: anywhere;
+}
+.log-row__event {
+  margin-right: 6px;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+.log-row__event::after {
+  margin-left: 6px;
+  color: var(--ui-subtle);
+  content: '·';
+}
+.log-row__repeat {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ui-surface-strong);
+  color: var(--ui-muted);
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.log-row__repeat:hover {
+  color: var(--ui-primary);
+}
+.run-log-expanded {
+  margin: 0 8px 6px 40px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ui-surface-strong) 60%, transparent);
+}
+.run-log-expanded__row {
+  display: flex;
+  gap: 10px;
+  padding: 2px 0;
+  font-size: 12px;
+}
+.run-log-expanded__path {
+  color: var(--ui-muted);
+  white-space: nowrap;
+}
+.log-row--success {
+  border-left-color: var(--ui-primary);
+}
+.log-row--success.log-row--ranch {
+  border-left-color: var(--ui-violet);
+}
+.log-row--warn {
+  border-left-color: var(--ui-warning);
+  background: color-mix(in srgb, var(--ui-warning-soft) 70%, transparent);
+}
+.log-row--warn .log-row__tag {
+  color: var(--ui-warning);
+}
+.log-row--error {
+  border-left-color: var(--ui-danger);
+  background: color-mix(in srgb, var(--ui-danger-soft) 80%, transparent);
+}
+.log-row--error .log-row__tag,
+.log-row--error .log-row__msg {
+  color: var(--ui-danger);
+}
+.run-log-to-latest {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--ui-ink);
+  background: color-mix(in srgb, var(--ui-surface-strong) 82%, transparent);
+  border: 1px solid var(--ui-border);
+  backdrop-filter: blur(4px);
+}
+.run-log-to-latest:hover {
+  background: var(--ui-surface-strong);
+}
 @media (max-width: 640px) {
-  .log-row { grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; }
-  .log-row__body { grid-column: 1 / -1; }
-  .run-log-expanded { margin-left: 8px; }
+  .log-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 8px;
+  }
+  .log-row__body {
+    grid-column: 1 / -1;
+  }
+  .run-log-expanded {
+    margin-left: 8px;
+  }
 }
 </style>

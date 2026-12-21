@@ -181,7 +181,7 @@ async function loadWxQRCode() {
     startWxCheck()
 }
 
-// 扫码渠道下拉：失效渠道保留展示但不可选，便于解释历史 403。
+// 扫码渠道下拉：第一项交给服务端默认，失效渠道保留展示但不可选，便于解释历史 403。
 const wxChannelModel = computed({
   get: () => wxLoginStore.channel,
   set: (value: string | number) => {
@@ -464,7 +464,6 @@ useModalFocus(() => props.show, modalSurface, close)
           <div class="text-center text-xs opacity-60" :style="{ color: 'var(--theme-text)' }">
             使用微信扫描二维码登录，成功后会自动添加账号
           </div>
-
         </div>
 
         <div v-if="activeTab === 'manual'" class="space-y-4">

@@ -1,8 +1,8 @@
+import type { ThemeKey, ThemePreset } from '@/styles/theme-presets'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import api from '@/api'
 import { DEFAULT_THEME, isThemeKey, THEME_PRESETS } from '@/styles/theme-presets'
-import type { ThemeKey, ThemePreset } from '@/styles/theme-presets'
 
 const THEME_KEY = 'ui_theme'
 

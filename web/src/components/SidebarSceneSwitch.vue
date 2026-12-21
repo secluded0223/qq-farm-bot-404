@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { storeToRefs } from 'pinia'
 import type { GameScene } from '@/stores/scene'
+import { storeToRefs } from 'pinia'
 import { useSceneStore } from '@/stores/scene'
 
 /**
@@ -66,7 +66,10 @@ const OPTIONS: Array<{ value: GameScene, label: string, icon: string, hint: stri
   color: var(--text-2);
   font-size: var(--text-meta);
   font-weight: 500;
-  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .sidebar-scene-item:hover {

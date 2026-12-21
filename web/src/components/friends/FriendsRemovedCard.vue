@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { onMounted, ref, watch } from 'vue'
 import api from '@/api'
 import { useAccountStore } from '@/stores/account'
 import { useFriendStore } from '@/stores/friend'
@@ -71,7 +71,7 @@ function fmt(ts: number) {
 <template>
   <div class="rounded-lg bg-white p-3 shadow dark:bg-gray-800">
     <div class="flex items-center justify-between gap-2">
-      <div class="flex min-w-0 items-center gap-2 text-sm font-medium">
+      <div class="min-w-0 flex items-center gap-2 text-sm font-medium">
         <div class="i-carbon-user-multiple shrink-0 text-base text-pink-500" />
         <span>近期消失的好友</span>
         <span v-if="removed.length" class="rounded-full bg-pink-50 px-2 py-0.5 text-xs text-pink-600 dark:bg-pink-900/30 dark:text-pink-300">{{ removed.length }}</span>

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { skinSlotLabel, useSkinShopStore } from '@/stores/skin-shop'
+import { useSkinShopStore } from '@/stores/skin-shop'
 import { useToastStore } from '@/stores/toast'
 import { formatCurrencyAmountByLabel } from '@/utils/number-format'
+import { groupSkinSlots } from '@/utils/skin-slot'
 
 const props = defineProps<{ accountId: string }>()
 
@@ -14,6 +15,8 @@ const toast = useToastStore()
 const mode = ref<'owned' | 'shop' | 'activity'>('owned')
 
 const owned = computed(() => store.decor?.owned ?? [])
+/** 已拥有按槽位分组：owned 是「每件装扮一条」，slots 才是「每个槽位一组」。 */
+const slotGroups = computed(() => groupSkinSlots(store.decor?.slots))
 const shopDecor = computed(() => store.decor?.shopDecor ?? [])
 const activityGroups = computed(() => {
   const groups = store.decor?.activityGroups ?? {}
@@ -81,20 +84,22 @@ function priceText(goods: any) {
 
     <!-- 已拥有：按槽位分组，点一下切换装备 -->
     <div v-else-if="mode === 'owned'" class="space-y-4">
-      <div v-if="!owned.length" class="rounded-xl border border-dashed border-gray-200 px-4 py-10 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+      <div v-if="!slotGroups.length" class="border border-gray-200 rounded-xl border-dashed px-4 py-10 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
         还没有已拥有的装扮，去「可购买」或活动里看看。
       </div>
       <template v-else>
-        <section v-for="row in owned" :key="row.slotType" class="space-y-2">
+        <section v-for="group in slotGroups" :key="group.slotType" class="space-y-2">
           <div class="flex items-center gap-2">
-            <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">{{ skinSlotLabel(row.slotType) }}</h3>
-            <span class="text-xs text-gray-500 dark:text-gray-400">{{ store.decor?.slots?.[String(row.slotType)]?.length || 0 }} 件</span>
+            <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+              {{ group.label }}
+            </h3>
+            <span class="text-xs text-gray-500 dark:text-gray-400">{{ group.items.length }} 件</span>
           </div>
           <div class="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-3">
             <article
-              v-for="item in store.decor?.slots?.[String(row.slotType)] || []"
+              v-for="item in group.items"
               :key="item.skinId"
-              class="flex min-w-0 flex-col overflow-hidden border rounded-lg bg-white shadow-sm dark:bg-gray-800"
+              class="min-w-0 flex flex-col overflow-hidden border rounded-lg bg-white shadow-sm dark:bg-gray-800"
               :class="equippedIds.has(item.skinId)
                 ? 'border-emerald-400 dark:border-emerald-500'
                 : 'border-gray-200 dark:border-gray-700'"
@@ -109,7 +114,9 @@ function priceText(goods: any) {
                 </span>
               </div>
               <div class="flex flex-1 flex-col p-2.5">
-                <div class="line-clamp-2 text-center text-xs text-gray-900 font-semibold dark:text-gray-100">{{ item.name }}</div>
+                <div class="line-clamp-2 text-center text-xs text-gray-900 font-semibold dark:text-gray-100">
+                  {{ item.name }}
+                </div>
                 <BaseButton
                   class="mt-2 w-full"
                   :variant="equippedIds.has(item.skinId) ? 'secondary' : 'primary'"
@@ -127,14 +134,14 @@ function priceText(goods: any) {
 
     <!-- 可购买：道具店里 type=18 的装扮 -->
     <div v-else-if="mode === 'shop'" class="space-y-3">
-      <div v-if="!shopDecor.length" class="rounded-xl border border-dashed border-gray-200 px-4 py-10 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+      <div v-if="!shopDecor.length" class="border border-gray-200 rounded-xl border-dashed px-4 py-10 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
         道具店当前没有在售装扮。
       </div>
       <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
         <article
           v-for="item in shopDecor"
           :key="item.goodsId"
-          class="flex min-w-0 flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800"
+          class="min-w-0 flex flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800"
         >
           <div class="relative grid h-24 place-items-center bg-gray-50 dark:bg-gray-900/40">
             <img v-if="item.image" :src="item.image" :alt="item.name" class="max-h-14 max-w-14 object-contain">
@@ -149,12 +156,18 @@ function priceText(goods: any) {
             </span>
           </div>
           <div class="flex flex-1 flex-col p-3">
-            <div class="line-clamp-2 text-center text-sm text-gray-900 font-semibold dark:text-gray-100">{{ item.name }}</div>
-            <div class="mt-1 text-center text-xs text-amber-600 font-semibold dark:text-amber-400">{{ priceText(item) }}</div>
+            <div class="line-clamp-2 text-center text-sm text-gray-900 font-semibold dark:text-gray-100">
+              {{ item.name }}
+            </div>
+            <div class="mt-1 text-center text-xs text-amber-600 font-semibold dark:text-amber-400">
+              {{ priceText(item) }}
+            </div>
             <div v-if="item.originalPrice > item.price" class="text-center text-[12px] text-gray-400 line-through">
               {{ formatCurrencyAmountByLabel(item.originalPrice, item.currency?.name || '货币') }}
             </div>
-            <p v-if="item.desc" class="line-clamp-2 mt-1 text-[12px] text-gray-500 leading-5 dark:text-gray-400">{{ item.desc }}</p>
+            <p v-if="item.desc" class="line-clamp-2 mt-1 text-[12px] text-gray-500 leading-5 dark:text-gray-400">
+              {{ item.desc }}
+            </p>
             <BaseButton
               class="mt-auto w-full"
               variant="primary"
@@ -170,7 +183,7 @@ function priceText(goods: any) {
 
     <!-- 活动获取：只能从活动拿到，这里只做「差哪几件」的对照 -->
     <div v-else class="space-y-4">
-      <div v-if="!activityGroups.length" class="rounded-xl border border-dashed border-gray-200 px-4 py-10 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+      <div v-if="!activityGroups.length" class="border border-gray-200 rounded-xl border-dashed px-4 py-10 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
         当前没有登记活动限时装扮。
       </div>
       <section v-for="group in activityGroups" :key="group.label" class="space-y-2">
@@ -182,7 +195,7 @@ function priceText(goods: any) {
           <article
             v-for="item in group.items"
             :key="item.itemId"
-            class="flex min-w-0 flex-col overflow-hidden border rounded-lg bg-white shadow-sm dark:bg-gray-800"
+            class="min-w-0 flex flex-col overflow-hidden border rounded-lg bg-white shadow-sm dark:bg-gray-800"
             :class="item.owned ? 'border-emerald-300 dark:border-emerald-600' : 'border-gray-200 dark:border-gray-700'"
           >
             <div class="relative grid h-20 place-items-center bg-gray-50 dark:bg-gray-900/40">
@@ -190,15 +203,20 @@ function priceText(goods: any) {
               <div v-else class="grid h-12 w-12 place-items-center rounded-lg bg-white text-sm text-gray-500 font-semibold dark:bg-gray-800">
                 {{ String(item.name || '?').slice(0, 1) }}
               </div>
-              <span class="absolute left-0 top-0 rounded-br-lg px-2 py-0.5 text-[11px] font-semibold"
+              <span
+                class="absolute left-0 top-0 rounded-br-lg px-2 py-0.5 text-[11px] font-semibold"
                 :class="item.owned ? 'bg-emerald-500 text-white' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'"
               >
                 {{ item.owned ? '已拥有' : item.acquire || '活动限定' }}
               </span>
             </div>
             <div class="p-2.5">
-              <div class="line-clamp-2 text-center text-xs text-gray-900 font-semibold dark:text-gray-100">{{ item.name }}</div>
-              <div v-if="item.acquire" class="mt-1 text-center text-[11px] text-gray-500 dark:text-gray-400">{{ item.acquire }}</div>
+              <div class="line-clamp-2 text-center text-xs text-gray-900 font-semibold dark:text-gray-100">
+                {{ item.name }}
+              </div>
+              <div v-if="item.acquire" class="mt-1 text-center text-[11px] text-gray-500 dark:text-gray-400">
+                {{ item.acquire }}
+              </div>
             </div>
           </article>
         </div>

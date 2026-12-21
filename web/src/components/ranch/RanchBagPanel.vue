@@ -88,6 +88,16 @@ function requestUseCan(item: any) {
   })
 }
 
+function requestUseItem(item: any) {
+  const count = countOf(item)
+  emit('request', {
+    action: 'useItem',
+    input: { uid: item.uid, count },
+    title: `使用${item.name} ×${count}`,
+    note: '使用后道具会按服务端规则消耗，获得的奖励进入牧场背包。',
+  })
+}
+
 function requestSell(item: any) {
   const count = countOf(item)
   emit('request', {
@@ -152,7 +162,7 @@ watch(filter, () => {
  * 同一批物品可以同时有多个动作：幼崽既能放养也能卖，罐头既能入桶也能卖。
  * 之前按分类只给一个动作，导致背包里的幼崽与罐头根本卖不掉。
  */
-type BagActionKey = 'useCan' | 'place' | 'sell'
+type BagActionKey = 'useCan' | 'useItem' | 'place' | 'sell'
 
 function actionsFor(item: any): Array<{ key: BagActionKey, label: string, primary: boolean }> {
   if (item.locked || Number(item.count) <= 0)
@@ -162,6 +172,8 @@ function actionsFor(item: any): Array<{ key: BagActionKey, label: string, primar
     actions.push({ key: 'useCan', label: '加入罐头桶', primary: true })
   else if (item.animalId)
     actions.push({ key: 'place', label: '放养', primary: true })
+  else if (item.canUse)
+    actions.push({ key: 'useItem', label: '使用', primary: true })
   if (item.canSell)
     actions.push({ key: 'sell', label: '出售', primary: actions.length === 0 })
   return actions
@@ -172,6 +184,8 @@ function onAction(item: any, key: BagActionKey) {
     requestPlace(item)
   else if (key === 'useCan')
     requestUseCan(item)
+  else if (key === 'useItem')
+    requestUseItem(item)
   else
     requestSell(item)
 }
@@ -260,11 +274,11 @@ function unitPrice(item: any) {
         该分类下暂无物品。
       </div>
 
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      <div class="grid grid-cols-1 gap-3 2xl:grid-cols-4 sm:grid-cols-2 xl:grid-cols-3">
         <div
           v-for="item in visible"
           :key="item.uid"
-          class="flex h-full flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+          class="h-full flex flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
         >
           <div class="flex items-start gap-2">
             <img v-if="item.image" :src="item.image" :alt="item.name" class="h-10 w-10 shrink-0 rounded object-contain">
@@ -285,7 +299,7 @@ function unitPrice(item: any) {
             </div>
           </div>
 
-          <div class="mt-2 flex min-h-5 flex-wrap items-center gap-1.5 text-[12px]">
+          <div class="mt-2 min-h-5 flex flex-wrap items-center gap-1.5 text-[12px]">
             <span v-if="item.locked" class="rounded bg-gray-100 px-1.5 py-0.5 text-gray-500 dark:bg-gray-900/40">已锁定</span>
             <span
               v-if="item.husbandryType"
@@ -336,7 +350,7 @@ function unitPrice(item: any) {
                 :max="Number(item.count) || 1"
               />
             </div>
-            <div class="mt-2 grid gap-2" style="grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));">
+            <div class="grid mt-2 gap-2" style="grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));">
               <BaseButton
                 v-for="row in actionsFor(item)"
                 :key="row.key"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
+import { onMounted, ref, watch } from 'vue'
 import api from '@/api'
 import { useAccountStore } from '@/stores/account'
 
@@ -93,7 +93,7 @@ function valueOf(action: ActionSummary) {
 </script>
 
 <template>
-  <div class="ui-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg p-4">
+  <div class="ui-card min-h-0 flex flex-1 flex-col overflow-hidden rounded-lg p-4">
     <h3 class="mb-3 flex shrink-0 items-center gap-2 text-sm text-gray-500">
       <div class="i-carbon-chart-column" />
       <span>今日统计</span>

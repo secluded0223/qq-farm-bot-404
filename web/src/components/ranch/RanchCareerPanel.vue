@@ -47,7 +47,7 @@ const ranking = computed(() => [...props.career.products]
         </div>
       </div>
 
-      <div v-if="ranking.length" class="grid grid-cols-2 gap-x-3 gap-y-1 border-gray-100 text-xs lg:border-l lg:pl-4 dark:border-gray-700">
+      <div v-if="ranking.length" class="grid grid-cols-2 gap-x-3 gap-y-1 border-gray-100 text-xs lg:border-l dark:border-gray-700 lg:pl-4">
         <div v-for="product in ranking" :key="product.id" class="min-w-0 flex items-center justify-between gap-2">
           <span class="min-w-0 truncate text-gray-500" :title="product.name">{{ product.name }}</span>
           <b class="shrink-0 tabular-nums">{{ formatQuantity(product.count) }}</b>

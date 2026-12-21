@@ -157,17 +157,17 @@ function submit() {
       </span>
     </div>
 
-    <div class="feed-control-grid mt-2 grid gap-x-3 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="feed-control-grid grid mt-2 gap-x-3 gap-y-2 lg:grid-cols-4 sm:grid-cols-2">
       <div class="feed-control-cell min-w-0">
-        <span class="feed-control-label text-sm font-medium text-gray-700 dark:text-gray-300">罐头类型</span>
+        <span class="feed-control-label text-sm text-gray-700 font-medium dark:text-gray-300">罐头类型</span>
         <BaseSelect v-model="bucketKind" :options="BUCKET_OPTIONS" :disabled="busy" placeholder="罐头类型" />
       </div>
       <div class="feed-control-cell min-w-0">
-        <span class="feed-control-label text-sm font-medium text-gray-700 dark:text-gray-300">喂养范围</span>
+        <span class="feed-control-label text-sm text-gray-700 font-medium dark:text-gray-300">喂养范围</span>
         <BaseSelect v-model="facilityId" :options="facilityOptions" :disabled="busy" placeholder="喂养范围" />
       </div>
       <div class="feed-control-cell feed-control-cell--hint min-w-0">
-        <span class="feed-control-label text-sm font-medium text-gray-700 dark:text-gray-300">{{ bucketLabel }}罐头使用时机</span>
+        <span class="feed-control-label text-sm text-gray-700 font-medium dark:text-gray-300">{{ bucketLabel }}罐头使用时机</span>
         <BaseSelect v-model="feedStage" :options="RANCH_FEED_STAGE_OPTIONS" :disabled="busy" :placeholder="`${bucketLabel}罐头使用时机`" />
         <p class="feed-control-hint truncate text-[12px]" :title="stageHint" :style="{ color: 'var(--muted-text)' }">
           {{ stageHint }}

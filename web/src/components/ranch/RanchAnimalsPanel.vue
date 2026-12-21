@@ -3,7 +3,7 @@ import type { RanchAnimal, RanchDirectRequest, RanchFacility, RanchFeedStage, Ra
 import { computed, onBeforeUnmount, watch } from 'vue'
 import RanchFeedMenu from '@/components/ranch/RanchFeedMenu.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { batchTargets, formatSeconds, isRanchDirectAction, RANCH_AUTOMATION_DEFAULTS, sortFacilities } from '@/utils/ranch'
+import { batchTargets, formatSeconds, hazardSummaryText, isRanchDirectAction, RANCH_AUTOMATION_DEFAULTS, sortFacilities } from '@/utils/ranch'
 
 const props = defineProps<{ state: RanchState | null }>()
 
@@ -26,6 +26,7 @@ const organicStageDefault = computed<RanchFeedStage>(() => RANCH_AUTOMATION_DEFA
 /** 窝固定排在棚前面：服务器返回顺序不固定，直接渲染会让同一账号每次刷新位置都在变。 */
 const ranches = computed(() => sortFacilities((props.state?.facilities || []).filter((facility: RanchFacility) => facility.isRanch)))
 const cleanable = computed(() => batchTargets(props.state, 'clean'))
+const cleanBreakdown = computed(() => hazardSummaryText(ranches.value.flatMap(facility => facility.ranch?.hazards || [])))
 const harvestAll = computed(() => batchTargets(props.state, 'harvest'))
 const produceAll = computed(() => batchTargets(props.state, 'produce'))
 
@@ -112,7 +113,7 @@ function stageText(animal: RanchAnimal) {
  */
 const harvestHint = computed(() => harvestAll.value.total ? '' : '当前没有可收获的产物或货架')
 const produceHint = computed(() => produceAll.value.animals ? '' : '当前没有可催产的动物')
-const cleanHint = computed(() => cleanable.value.hazards ? '' : '当前栏舍没有危险物')
+const cleanHint = computed(() => cleanable.value.hazards ? '' : '当前栏舍没有蚊子或便便')
 const grassBlockedCount = computed(() => ranches.value
   .flatMap(facility => facility.ranch?.animals || [])
   .filter(animal => animal.grassBlocked)
@@ -168,7 +169,7 @@ const grassBlockedCount = computed(() => ranches.value
         :title="cleanHint || '一键清理全部栏舍'"
         @click="batchDirect('clean', cleanable.hazards)"
       >
-        一键清理 {{ cleanable.hazards }} 处危险物
+        一键清理 {{ cleanable.hazards }} 处{{ cleanBreakdown ? `（${cleanBreakdown}）` : '' }}
       </BaseButton>
     </div>
 
@@ -197,7 +198,7 @@ const grassBlockedCount = computed(() => ranches.value
         </div>
         <div class="flex flex-wrap items-center gap-2 text-xs">
           <span v-if="facility.summary.hazardCount" class="rounded bg-amber-50 px-2 py-1 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
-            危险物 {{ facility.summary.hazardCount }}
+            {{ facility.summary.hazardText }}
           </span>
           <span class="rounded bg-gray-50 px-2 py-1 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">{{ facility.summary.shelfText }}</span>
         </div>
@@ -207,12 +208,12 @@ const grassBlockedCount = computed(() => ranches.value
         <div
           v-for="animal in facility.ranch?.animals || []"
           :key="animal.id"
-          class="relative flex h-full flex-col border border-gray-200 rounded-lg p-3 dark:border-gray-700"
+          class="relative h-full flex flex-col border border-gray-200 rounded-lg p-3 dark:border-gray-700"
           :class="animal.grassBlocked ? 'bg-amber-50/60 dark:bg-amber-950/20' : 'bg-gray-50/60 dark:bg-gray-900/30'"
         >
           <div
             v-if="animal.mutation?.type > 0"
-            class="absolute right-2 top-2 z-10 h-8 w-8 overflow-hidden rounded-full border-2 border-white bg-white shadow-sm ring-1 ring-purple-400/70 dark:border-gray-800 dark:bg-gray-900 dark:ring-purple-300/70"
+            class="absolute right-2 top-2 z-10 h-8 w-8 overflow-hidden border-2 border-white rounded-full bg-white shadow-sm ring-1 ring-purple-400/70 dark:border-gray-800 dark:bg-gray-900 dark:ring-purple-300/70"
             title="巨大变异"
           >
             <img src="/ranch-assets/mutation-big.png" alt="巨大变异" class="h-full w-full rounded-full object-contain">
@@ -229,7 +230,7 @@ const grassBlockedCount = computed(() => ranches.value
               </p>
             </div>
           </div>
-          <div class="mt-2 flex min-h-11 flex-wrap content-start gap-1 text-[12px] text-gray-500">
+          <div class="mt-2 min-h-11 flex flex-wrap content-start gap-1 text-[12px] text-gray-500">
             <span class="rounded bg-white px-1.5 py-0.5 dark:bg-gray-800">产物 {{ animal.produceCount }}{{ animal.maxProduceCount ? ` / ${animal.maxProduceCount}` : '' }}</span>
             <span v-if="animal.mutation?.type > 0" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">巨大变异</span>
             <span v-if="animal.limitedCanUsed" class="rounded bg-blue-50 px-1.5 py-0.5 text-blue-600 dark:bg-blue-950/40 dark:text-blue-300" title="每只动物仅能使用一次普通罐头，已用后仍可用有机罐头加速">普通罐头已用</span>

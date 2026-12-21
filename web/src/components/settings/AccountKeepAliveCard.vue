@@ -20,7 +20,8 @@ const localSystemConfig = defineModel<SystemConfig>('localSystemConfig', { requi
 
 // 老配置里没有这两个字段，补默认值，避免开关读到 undefined。
 watch(localSystemConfig, (config) => {
-  if (!config) return
+  if (!config)
+    return
   if (!config.autoCodeRefresh)
     config.autoCodeRefresh = { ...defaultAutoCodeRefresh }
   if (typeof config.autoStartAccounts !== 'boolean')

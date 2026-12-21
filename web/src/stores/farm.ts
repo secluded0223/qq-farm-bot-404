@@ -39,6 +39,8 @@ export const useFarmStore = defineStore('farm', () => {
   const dogSkillGiftPendingCount = ref(0)
   const dogSkillGiftLoading = ref(false)
   const dogSkillGiftError = ref('')
+  const pendingLandsFetches = new Map<string, Promise<void>>()
+  const pendingDogSkillFetches = new Map<string, Promise<void>>()
 
   function clearFarmData() {
     lands.value = []
@@ -59,11 +61,24 @@ export const useFarmStore = defineStore('farm', () => {
   async function fetchLands(accountId: string) {
     if (!accountId)
       return
-    const requestedId = String(accountId)
+    const key = String(accountId)
+    const pending = pendingLandsFetches.get(key)
+    if (pending)
+      return pending
+    const request = fetchLandsOnce(key).finally(() => {
+      if (pendingLandsFetches.get(key) === request)
+        pendingLandsFetches.delete(key)
+      loading.value = pendingLandsFetches.size > 0
+    })
+    pendingLandsFetches.set(key, request)
     loading.value = true
+    return request
+  }
+
+  async function fetchLandsOnce(requestedId: string) {
     try {
       const { data } = await api.get('/api/lands', {
-        headers: { 'x-account-id': accountId },
+        headers: { 'x-account-id': requestedId },
       })
       if (!isCurrentAccount(requestedId))
         return
@@ -75,42 +90,60 @@ export const useFarmStore = defineStore('farm', () => {
         socialEvents.value = Array.isArray(data.data.socialEvents) ? data.data.socialEvents : []
       }
     }
-    finally {
-      loading.value = false
+    catch (error) {
+      // 账号刚启动时 Worker 可能尚未登录；保留现状，等待下一次连接就绪后的刷新。
+      console.error('获取农田详情失败', error)
     }
   }
 
   async function fetchSeeds(accountId: string) {
     if (!accountId)
       return
-    const requestedId = String(accountId)
-    const { data } = await api.get('/api/seeds', {
-      headers: { 'x-account-id': accountId },
-    })
-    if (!isCurrentAccount(requestedId))
-      return
-    if (data && data.ok)
-      seeds.value = data.data || []
+    try {
+      const requestedId = String(accountId)
+      const { data } = await api.get('/api/seeds', {
+        headers: { 'x-account-id': accountId },
+      })
+      if (!isCurrentAccount(requestedId))
+        return
+      if (data && data.ok)
+        seeds.value = data.data || []
+    }
+    catch (error) {
+      // 启动阶段读取种子失败不应冒泡成全局未处理异常；保留已有列表，稍后刷新即可恢复。
+      console.error('获取种子列表失败', error)
+    }
   }
 
   async function fetchDogSkillGiftStatus(accountId: string) {
     if (!accountId)
       return
+    const key = String(accountId)
+    const pending = pendingDogSkillFetches.get(key)
+    if (pending)
+      return pending
+    const request = fetchDogSkillGiftStatusOnce(key).finally(() => {
+      if (pendingDogSkillFetches.get(key) === request)
+        pendingDogSkillFetches.delete(key)
+      dogSkillGiftLoading.value = pendingDogSkillFetches.size > 0
+    })
+    pendingDogSkillFetches.set(key, request)
     dogSkillGiftLoading.value = true
+    return request
+  }
+
+  async function fetchDogSkillGiftStatusOnce(requestedId: string) {
     dogSkillGiftError.value = ''
     try {
       const { data } = await api.get('/api/dog/skill-gifts', {
-        headers: { 'x-account-id': accountId },
+        headers: { 'x-account-id': requestedId },
       })
-      if (isCurrentAccount(accountId) && data?.ok)
+      if (isCurrentAccount(requestedId) && data?.ok)
         dogSkillGiftPendingCount.value = Math.max(0, Number(data.data?.pendingCount) || 0)
     }
     catch (error: any) {
-      if (isCurrentAccount(accountId))
+      if (isCurrentAccount(requestedId))
         dogSkillGiftError.value = String(error?.response?.data?.error || error?.message || '礼包状态读取失败')
-    }
-    finally {
-      dogSkillGiftLoading.value = false
     }
   }
 

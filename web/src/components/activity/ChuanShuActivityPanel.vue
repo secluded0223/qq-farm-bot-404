@@ -55,39 +55,39 @@ function claimPass() {
 
 <template>
   <div class="chuanshu">
-      <header class="chuanshu__head">
-        <button type="button" class="chuanshu__back" aria-label="返回" @click="emit('back')">
-          <span />
-        </button>
-        <div class="chuanshu__title">
-          <h1>川蜀纪行</h1>
-          <p>{{ remainingText || '川蜀纪行战令进行中' }}</p>
-        </div>
-        <button type="button" class="chuanshu__refresh" :disabled="passLoading" @click="refresh">
-          {{ passLoading ? '刷新中…' : '刷新' }}
-        </button>
-      </header>
+    <header class="chuanshu__head">
+      <button type="button" class="chuanshu__back" aria-label="返回" @click="emit('back')">
+        <span />
+      </button>
+      <div class="chuanshu__title">
+        <h1>川蜀纪行</h1>
+        <p>{{ remainingText || '川蜀纪行战令进行中' }}</p>
+      </div>
+      <button type="button" class="chuanshu__refresh" :disabled="passLoading" @click="refresh">
+        {{ passLoading ? '刷新中…' : '刷新' }}
+      </button>
+    </header>
 
-      <div v-if="!currentAccountId" class="chuanshu__state">
-        请先选择账号
-      </div>
-      <div v-else-if="passLoading && !pass" class="chuanshu__state">
-        正在读取川蜀纪行…
-      </div>
-      <div v-else-if="error && !pass" class="chuanshu__state chuanshu__state--error">
-        <span>{{ error }}</span>
-        <button type="button" @click="refresh">
-          重试
-        </button>
-      </div>
+    <div v-if="!currentAccountId" class="chuanshu__state">
+      请先选择账号
+    </div>
+    <div v-else-if="passLoading && !pass" class="chuanshu__state">
+      正在读取川蜀纪行…
+    </div>
+    <div v-else-if="error && !pass" class="chuanshu__state chuanshu__state--error">
+      <span>{{ error }}</span>
+      <button type="button" @click="refresh">
+        重试
+      </button>
+    </div>
 
-      <main v-else class="chuanshu__body">
-        <ChuanshuPassTab
-          :pass="pass"
-          :pending="pendingMap.claimPass"
-          @claim="claimPass"
-        />
-      </main>
+    <main v-else class="chuanshu__body">
+      <ChuanshuPassTab
+        :pass="pass"
+        :pending="pendingMap.claimPass"
+        @claim="claimPass"
+      />
+    </main>
   </div>
 </template>
 

@@ -342,7 +342,9 @@ function select(city: TravelCityDto) {
   box-shadow:
     0 0 0 1px rgb(150 116 66 / 26%),
     0 5px 14px rgb(60 42 18 / 26%);
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease;
 }
 .pin__fallback {
   display: grid;
@@ -515,7 +517,10 @@ function select(city: TravelCityDto) {
   box-shadow: var(--ui-shadow-sm);
   text-align: left;
   cursor: pointer;
-  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  transition:
+    transform 0.16s ease,
+    box-shadow 0.16s ease,
+    border-color 0.16s ease;
 }
 .city:hover {
   transform: translateY(-2px);

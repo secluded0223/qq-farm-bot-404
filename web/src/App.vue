@@ -19,7 +19,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="app-root h-screen w-screen overflow-hidden ui-fg-1">
+  <div class="app-root ui-fg-1 h-screen w-screen overflow-hidden">
     <RouterView />
     <ToastContainer />
   </div>

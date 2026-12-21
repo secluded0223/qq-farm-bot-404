@@ -40,17 +40,19 @@ async function buy(goods: any) {
     <template v-else>
       <section class="space-y-2">
         <div class="flex items-center justify-between">
-          <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">宠物商店时装</h3>
+          <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+            宠物商店时装
+          </h3>
           <span class="text-xs text-gray-500 dark:text-gray-400">{{ skins.length }} 件</span>
         </div>
-        <div v-if="!skins.length" class="rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+        <div v-if="!skins.length" class="border border-gray-200 rounded-xl border-dashed px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
           宠物商店当前没有在售时装。
         </div>
         <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
           <article
             v-for="item in skins"
             :key="item.id"
-            class="flex min-w-0 flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            class="min-w-0 flex flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800"
           >
             <div class="relative grid h-24 place-items-center bg-gray-50 dark:bg-gray-900/40">
               <img v-if="item.image" :src="item.image" :alt="item.name" class="max-h-14 max-w-14 object-contain">
@@ -65,8 +67,12 @@ async function buy(goods: any) {
               </span>
             </div>
             <div class="flex flex-1 flex-col p-3">
-              <div class="line-clamp-2 text-center text-sm text-gray-900 font-semibold dark:text-gray-100">{{ item.name }}</div>
-              <div class="mt-1 text-center text-xs text-amber-600 font-semibold dark:text-amber-400">{{ priceText(item) }}</div>
+              <div class="line-clamp-2 text-center text-sm text-gray-900 font-semibold dark:text-gray-100">
+                {{ item.name }}
+              </div>
+              <div class="mt-1 text-center text-xs text-amber-600 font-semibold dark:text-amber-400">
+                {{ priceText(item) }}
+              </div>
               <div v-if="item.originalPrice > item.price" class="text-center text-[12px] text-gray-400 line-through">
                 {{ formatCurrencyAmountByLabel(item.originalPrice, item.currency?.name || '货币') }}
               </div>
@@ -88,17 +94,19 @@ async function buy(goods: any) {
 
       <section class="space-y-2">
         <div class="flex items-center justify-between">
-          <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">活动限时时装</h3>
+          <h3 class="text-sm text-gray-900 font-semibold dark:text-gray-100">
+            活动限时时装
+          </h3>
           <span class="text-xs text-gray-500 dark:text-gray-400">{{ fashion.length }} 件</span>
         </div>
-        <div v-if="!fashion.length" class="rounded-xl border border-dashed border-gray-200 px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+        <div v-if="!fashion.length" class="border border-gray-200 rounded-xl border-dashed px-4 py-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
           当前没有登记活动限时时装。
         </div>
         <div v-else class="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-3">
           <article
             v-for="item in fashion"
             :key="item.itemId"
-            class="flex min-w-0 flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            class="min-w-0 flex flex-col overflow-hidden border border-gray-200 rounded-lg bg-white shadow-sm dark:border-gray-700 dark:bg-gray-800"
           >
             <div class="relative grid h-20 place-items-center bg-gray-50 dark:bg-gray-900/40">
               <img v-if="item.image" :src="item.image" :alt="item.name" class="max-h-12 max-w-12 object-contain">
@@ -110,8 +118,12 @@ async function buy(goods: any) {
               </span>
             </div>
             <div class="p-2.5">
-              <div class="line-clamp-2 text-center text-xs text-gray-900 font-semibold dark:text-gray-100">{{ item.name }}</div>
-              <div v-if="item.source" class="mt-1 text-center text-[11px] text-gray-500 dark:text-gray-400">{{ item.source }}</div>
+              <div class="line-clamp-2 text-center text-xs text-gray-900 font-semibold dark:text-gray-100">
+                {{ item.name }}
+              </div>
+              <div v-if="item.source" class="mt-1 text-center text-[11px] text-gray-500 dark:text-gray-400">
+                {{ item.source }}
+              </div>
             </div>
           </article>
         </div>

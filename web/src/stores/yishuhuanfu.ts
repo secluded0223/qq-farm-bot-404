@@ -132,16 +132,20 @@ function records(value: unknown): Record<string, any>[] {
 }
 function text(...values: unknown[]): string {
   for (const value of values) {
-    if (value === null || value === undefined) continue
+    if (value === null || value === undefined)
+      continue
     const s = String(value).trim()
-    if (s) return s
+    if (s)
+      return s
   }
   return ''
 }
 function bool(...values: unknown[]): boolean {
   for (const value of values) {
-    if (value === true || value === 1 || value === '1' || value === 'true') return true
-    if (value === false || value === 0 || value === '0' || value === 'false') return false
+    if (value === true || value === 1 || value === '1' || value === 'true')
+      return true
+    if (value === false || value === 0 || value === '0' || value === 'false')
+      return false
   }
   return false
 }
@@ -150,9 +154,11 @@ function finiteNumber(value: unknown): number {
   return Number.isFinite(n) ? n : 0
 }
 function toMs(value: unknown): number | null {
-  if (value === null || value === undefined || value === '') return null
+  if (value === null || value === undefined || value === '')
+    return null
   const n = Number(value)
-  if (!Number.isFinite(n) || n <= 0) return null
+  if (!Number.isFinite(n) || n <= 0)
+    return null
   return n < 1e12 ? n * 1000 : n
 }
 function normalizeAction(container: Record<string, any>, key: string): YshfAction {
@@ -173,7 +179,8 @@ function normalizeRules(value: unknown): YshfRules {
   const collect = (input: unknown, output: string[]) => {
     if (typeof input === 'string') {
       const line = input.trim()
-      if (line) output.push(line)
+      if (line)
+        output.push(line)
       return
     }
     if (Array.isArray(input)) {
@@ -222,7 +229,8 @@ function normalizeCatalogEntry(entry: Record<string, any>): YshfCatalogEntry {
   }
 }
 function normalizeActivity(value: unknown): YshfActivity | null {
-  if (!isRecord(value)) return null
+  if (!isRecord(value))
+    return null
   const raw = value
   const shop = record(raw.shop)
   const daily = record(raw.daily)
@@ -232,7 +240,8 @@ function normalizeActivity(value: unknown): YshfActivity | null {
   const coin = record(raw.luckCoin)
   const actions = record(raw.actions)
   const balanceOf = (item: Record<string, any>) => item.balance === null || item.balance === undefined
-    ? null : text(item.balance)
+    ? null
+    : text(item.balance)
   const knownOf = (item: Record<string, any>) => bool(item.balanceKnown, item.balance_known)
   return {
     groupId: text(raw.groupId, raw.group_id),
@@ -251,7 +260,8 @@ function normalizeActivity(value: unknown): YshfActivity | null {
       selfPrice: text(shop.selfPrice, shop.self_price),
       bonus: text(shop.bonus),
       estimatedPrice: shop.estimatedPrice === null || shop.estimatedPrice === undefined
-        ? null : text(shop.estimatedPrice),
+        ? null
+        : text(shop.estimatedPrice),
       quota: shop.quota === null || shop.quota === undefined ? null : text(shop.quota),
       quotaCap: text(shop.quotaCap, shop.quota_cap),
       quotaUsed: shop.quotaUsed === null || shop.quotaUsed === undefined ? null : text(shop.quotaUsed),
@@ -316,7 +326,8 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
 
   const walletKnown = computed(() => {
     const value = state.value
-    if (!value) return false
+    if (!value)
+      return false
     return value.sweetPotato.balance !== null && value.luckCoin.balance !== null
   })
   const sweetPotatoCount = computed(() => Number(state.value?.sweetPotato.balance || '0'))
@@ -351,17 +362,20 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
 
   async function load(id: string, force = false) {
     const targetId = String(id || '').trim()
-    if (!targetId) return false
+    if (!targetId)
+      return false
     if (targetId !== accountId) {
       clear()
       accountId = targetId
     }
     const gen = generation
-    if (loading.value) return false
+    if (loading.value)
+      return false
     loading.value = true
     try {
       const { data } = await api.get(ACTIVITY_API, { headers: headers(targetId) })
-      if (!isCurrent(targetId, gen)) return false
+      if (!isCurrent(targetId, gen))
+        return false
       if (!data?.ok) {
         // 后端把业务失败包成 HTTP 200 + {ok:false, error}，这里必须透出真实原因，否则只剩笼统的“刷新失败”。
         error.value = text(data?.error) || '以薯换福数据加载失败'
@@ -383,17 +397,20 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
       return true
     }
     catch (err: any) {
-      if (isCurrent(targetId, gen)) error.value = errorMessage(err, '以薯换福数据加载失败')
+      if (isCurrent(targetId, gen))
+        error.value = errorMessage(err, '以薯换福数据加载失败')
       return false
     }
     finally {
-      if (isCurrent(targetId, gen)) loading.value = false
+      if (isCurrent(targetId, gen))
+        loading.value = false
     }
   }
 
   async function loadCatalog(id: string) {
     const targetId = String(id || '').trim()
-    if (!targetId || loadingCatalog.value) return false
+    if (!targetId || loadingCatalog.value)
+      return false
     if (catalogAccountId.value !== targetId) {
       catalog.value = []
       notes.value.catalog = ''
@@ -404,7 +421,8 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
     loadingCatalog.value = true
     try {
       const { data } = await api.get(`${ACTIVITY_API}/catalog`, { headers: headers(targetId), skipErrorToast: true } as any)
-      if (gen !== generation || catalogAccountId.value !== targetId) return false
+      if (gen !== generation || catalogAccountId.value !== targetId)
+        return false
       const payload = record(responsePayload(data?.data))
       catalog.value = records(payload.catalog).map(normalizeCatalogEntry)
       notes.value.catalog = text(payload.message)
@@ -424,30 +442,39 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
       return false
     }
     finally {
-      if (gen === generation && catalogAccountId.value === targetId) loadingCatalog.value = false
+      if (gen === generation && catalogAccountId.value === targetId)
+        loadingCatalog.value = false
     }
   }
 
   async function loadRecords(id: string, force = false) {
     const targetId = String(id || '').trim()
-    if (!targetId || loadingRecords.value) return false
+    if (!targetId || loadingRecords.value)
+      return false
     if (recordsAccountId.value !== targetId) {
       recordsList.value = []
       notes.value.records = ''
       recordsAccountId.value = ''
     }
-    if (!force && recordsAccountId.value === targetId && recordsList.value.length) return true
+    if (!force && recordsAccountId.value === targetId && recordsList.value.length)
+      return true
     const gen = generation
     recordsAccountId.value = targetId
     loadingRecords.value = true
     try {
       const { data } = await api.get(`${ACTIVITY_API}/records`, { headers: headers(targetId), skipErrorToast: true } as any)
-      if (gen !== generation || recordsAccountId.value !== targetId) return false
+      if (gen !== generation || recordsAccountId.value !== targetId)
+        return false
       const payload = record(responsePayload(data?.data))
       recordsList.value = records(payload.records).map(entry => ({
-        timestamp: text(entry.timestamp), gid: text(entry.gid), count: text(entry.count),
-        total: text(entry.total), name: text(entry.name), avatar: text(entry.avatar),
-        level: text(entry.level), commission: text(entry.commission),
+        timestamp: text(entry.timestamp),
+        gid: text(entry.gid),
+        count: text(entry.count),
+        total: text(entry.total),
+        name: text(entry.name),
+        avatar: text(entry.avatar),
+        level: text(entry.level),
+        commission: text(entry.commission),
       }))
       notes.value.records = text(payload.message)
       return true
@@ -458,19 +485,23 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
       return false
     }
     finally {
-      if (gen === generation && recordsAccountId.value === targetId) loadingRecords.value = false
+      if (gen === generation && recordsAccountId.value === targetId)
+        loadingRecords.value = false
     }
   }
 
   async function loadShop(id: string) {
     const targetId = String(id || '').trim()
-    if (!targetId || !state.value) return false
+    if (!targetId || !state.value)
+      return false
     const gen = generation
     try {
       const { data } = await api.get(`${ACTIVITY_API}/shop`, { headers: headers(targetId), skipErrorToast: true } as any)
-      if (gen !== generation || !isCurrent(targetId, gen) || !state.value) return false
+      if (gen !== generation || !isCurrent(targetId, gen) || !state.value)
+        return false
       const payload = record(responsePayload(data?.data))
-      if (payload.quota === null || payload.quota === undefined) return false
+      if (payload.quota === null || payload.quota === undefined)
+        return false
       state.value = {
         ...state.value,
         shop: {
@@ -478,7 +509,8 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
           quota: text(payload.quota),
           quotaCap: text(payload.quotaCap, payload.quota_cap, state.value.shop.quotaCap),
           quotaUsed: payload.quotaUsed === null || payload.quotaUsed === undefined
-            ? null : text(payload.quotaUsed),
+            ? null
+            : text(payload.quotaUsed),
         },
       }
       return true
@@ -495,37 +527,49 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
   async function queryShopQuote(id: string, gid: string): Promise<YshfFriendShop | null> {
     const targetId = String(id || '').trim()
     const targetGid = String(gid || '').trim()
-    if (!targetId || !/^\d+$/.test(targetGid)) return null
+    if (!targetId || !/^\d+$/.test(targetGid))
+      return null
     try {
       const { data } = await api.get(`${ACTIVITY_API}/shop`, {
-        headers: headers(targetId), params: { friendGid: targetGid }, skipErrorToast: true,
+        headers: headers(targetId),
+        params: { friendGid: targetGid },
+        skipErrorToast: true,
       } as any)
-      if (!isCurrent(targetId, generation) || !data?.ok) return null
+      if (!isCurrent(targetId, generation) || !data?.ok)
+        return null
       const payload = record(responsePayload(data?.data))
       const shop = record(payload.shop)
       const price = text(payload.price)
       const bonus = text(payload.bonus)
       return {
-        gid: text(shop.gid, payload.targetGid, targetGid), name: text(shop.name),
-        avatar: text(shop.avatar), level: text(shop.level), own: bool(payload.own),
-        price, bonus,
+        gid: text(shop.gid, payload.targetGid, targetGid),
+        name: text(shop.name),
+        avatar: text(shop.avatar),
+        level: text(shop.level),
+        own: bool(payload.own),
+        price,
+        bonus,
         totalPrice: text(payload.totalPrice, payload.total_price, price),
-        quota: text(payload.quota), quotaCap: text(payload.quotaCap, payload.quota_cap),
+        quota: text(payload.quota),
+        quotaCap: text(payload.quotaCap, payload.quota_cap),
         quotaUsed: text(payload.quotaUsed, payload.quota_used),
         canSell: payload.canSell === null || payload.canSell === undefined ? null : bool(payload.canSell, payload.can_sell),
-        unlimited: bool(payload.own), via: 'manual',
+        unlimited: bool(payload.own),
+        via: 'manual',
         // 手填 GID 查价同样受「必须有当天标识」约束：后端会告诉这家能不能卖。
         shareKeyKnown: payload.shareKeyKnown === undefined || payload.shareKeyKnown === null
           ? true
           : bool(payload.shareKeyKnown, payload.share_key_known),
         shareKey: text(payload.shareKey, payload.share_key),
       }
-    } catch { return null }
+    }
+    catch { return null }
   }
 
   async function scanFriendShops(id: string, force = false) {
     const targetId = String(id || '').trim()
-    if (!targetId || loadingFriends.value) return false
+    if (!targetId || loadingFriends.value)
+      return false
     if (friendsAccountId.value !== targetId) {
       friendShops.value = []
       friendScanAt.value = 0
@@ -537,19 +581,29 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
     loadingFriends.value = true
     try {
       const { data } = await api.get(`${ACTIVITY_API}/friends`, {
-        headers: headers(targetId), params: force ? { force: 1 } : {}, skipErrorToast: true,
+        headers: headers(targetId),
+        params: force ? { force: 1 } : {},
+        skipErrorToast: true,
       } as any)
-      if (gen !== generation || friendsAccountId.value !== targetId) return false
+      if (gen !== generation || friendsAccountId.value !== targetId)
+        return false
       const payload = record(responsePayload(data?.data))
-      friendShops.value = records(payload.shops).map(entry => {
+      friendShops.value = records(payload.shops).map((entry) => {
         const price = text(entry.price)
         const bonus = text(entry.bonus)
         const totalPrice = text(entry.totalPrice, entry.total_price)
           || String(Number(price || '0') + Number(bonus || '0'))
         return {
-          gid: text(entry.gid), name: text(entry.name), avatar: text(entry.avatar), level: text(entry.level),
-          own: bool(entry.own), price, bonus, totalPrice,
-          quota: text(entry.quota), quotaCap: text(entry.quotaCap, entry.quota_cap),
+          gid: text(entry.gid),
+          name: text(entry.name),
+          avatar: text(entry.avatar),
+          level: text(entry.level),
+          own: bool(entry.own),
+          price,
+          bonus,
+          totalPrice,
+          quota: text(entry.quota),
+          quotaCap: text(entry.quotaCap, entry.quota_cap),
           quotaUsed: text(entry.quotaUsed, entry.quota_used),
           canSell: entry.canSell === undefined || entry.canSell === null ? null : bool(entry.canSell, entry.can_sell),
           unlimited: bool(entry.unlimited) || bool(entry.own),
@@ -558,7 +612,8 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
             ? true
             : bool(entry.shareKeyKnown, entry.share_key_known),
           shareKey: text(entry.shareKey, entry.share_key),
-          via: text(entry.via), panelAccount: text(entry.panelAccount, entry.panel_account),
+          via: text(entry.via),
+          panelAccount: text(entry.panelAccount, entry.panel_account),
         }
       })
       friendScanAt.value = finiteNumber(payload.scannedAt ?? payload.scanned_at) || Date.now()
@@ -566,7 +621,8 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
       const failed = finiteNumber(payload.failed)
       notes.value.friends = text(payload.friendListError, payload.friend_list_error)
         || text(payload.message)
-        || (scanned === 0 ? '没有可查询的铺子'
+        || (scanned === 0
+          ? '没有可查询的铺子'
           : `已扫描 ${friendShops.value.length} 个铺子${failed ? `，${failed} 个查询失败` : ''}`)
       return true
     }
@@ -576,20 +632,24 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
       return false
     }
     finally {
-      if (gen === generation && friendsAccountId.value === targetId) loadingFriends.value = false
+      if (gen === generation && friendsAccountId.value === targetId)
+        loadingFriends.value = false
     }
   }
 
   async function operate(action: string, body: Record<string, unknown> = {}, id = accountId) {
     const targetId = String(id || '').trim()
-    if (!targetId || pending.value) return false
+    if (!targetId || pending.value)
+      return false
     const gen = generation
     pending.value = action
     error.value = ''
     try {
       const { data } = await api.post(`${ACTIVITY_API}/${action}`, body, { headers: headers(targetId) })
-      if (!isCurrent(targetId, gen)) return false
-      if (!data?.ok) throw new Error(text(data?.error, '操作失败'))
+      if (!isCurrent(targetId, gen))
+        return false
+      if (!data?.ok)
+        throw new Error(text(data?.error, '操作失败'))
       // 写操作只发一次，绝不因超时重试猜结果；直接重读权威快照。
       await load(targetId, true)
       return true
@@ -602,7 +662,8 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
       return false
     }
     finally {
-      if (isCurrent(targetId, gen)) pending.value = ''
+      if (isCurrent(targetId, gen))
+        pending.value = ''
     }
   }
 
@@ -614,17 +675,20 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
     const targetId = String(id || '').trim()
     const shopGid = String(gid || '').trim()
     const shareText = String(raw || '').trim()
-    if (!targetId) return false
+    if (!targetId)
+      return false
     if (!shopGid || !shareText) {
       error.value = '需要同时填写铺主 GID 和对方的分享标识'
       return false
     }
-    if (pending.value) return false
+    if (pending.value)
+      return false
     pending.value = 'share-key'
     error.value = ''
     try {
       const { data } = await api.post(`${ACTIVITY_API}/share-key`, { gid: shopGid, text: shareText }, { headers: headers(targetId) })
-      if (!data?.ok) throw new Error(text(data?.error, '导入分享标识失败'))
+      if (!data?.ok)
+        throw new Error(text(data?.error, '导入分享标识失败'))
       // 标识变了，「这家能不能卖」要重算：强制重扫比价列表。
       await scanFriendShops(targetId, true)
       return true
@@ -645,13 +709,16 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
   async function forgetShareKey(gid: string, id = accountId) {
     const targetId = String(id || '').trim()
     const shopGid = String(gid || '').trim()
-    if (!targetId || !shopGid) return false
-    if (pending.value) return false
+    if (!targetId || !shopGid)
+      return false
+    if (pending.value)
+      return false
     pending.value = 'share-key-remove'
     error.value = ''
     try {
       const { data } = await api.post(`${ACTIVITY_API}/share-key/remove`, { gid: shopGid }, { headers: headers(targetId) })
-      if (!data?.ok) throw new Error(text(data?.error, '移出比价失败'))
+      if (!data?.ok)
+        throw new Error(text(data?.error, '移出比价失败'))
       friendShops.value = friendShops.value.filter(shop => shop.gid !== shopGid)
       await scanFriendShops(targetId, true)
       return true
@@ -666,11 +733,31 @@ export const useYishuHuanfuStore = defineStore('yishuhuanfu', () => {
   }
 
   return {
-    state, catalog, recordsList, friendShops, friendScanAt, notes,
-    loading, pending, error, needsRefresh,
-    loadingCatalog, loadingRecords, loadingFriends,
-    walletKnown, sweetPotatoCount, luckCoinBalance,
-    load, loadCatalog, loadRecords, loadShop, queryShopQuote, scanFriendShops, operate,
-    importShareKey, forgetShareKey, clear,
+    state,
+    catalog,
+    recordsList,
+    friendShops,
+    friendScanAt,
+    notes,
+    loading,
+    pending,
+    error,
+    needsRefresh,
+    loadingCatalog,
+    loadingRecords,
+    loadingFriends,
+    walletKnown,
+    sweetPotatoCount,
+    luckCoinBalance,
+    load,
+    loadCatalog,
+    loadRecords,
+    loadShop,
+    queryShopQuote,
+    scanFriendShops,
+    operate,
+    importShareKey,
+    forgetShareKey,
+    clear,
   }
 })

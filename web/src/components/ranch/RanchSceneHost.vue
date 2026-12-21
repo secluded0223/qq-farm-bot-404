@@ -205,56 +205,56 @@ defineExpose({ refresh, switchView })
         class="mb-3 border border-amber-200 rounded-xl bg-amber-50 px-4 py-3 space-y-2 dark:border-amber-900/60 dark:bg-amber-900/20"
       >
         <p class="text-sm text-amber-800 font-medium dark:text-amber-200">
-            {{ pending.length }} 笔操作结果待核对
-          </p>
-          <p class="text-xs text-amber-700 leading-5 dark:text-amber-300">
-            这些操作已发出但未获得可确认的回包，后端会持续预留对应资源并拒绝同类操作。请先在游戏里确认结果，再解除保护。
-          </p>
-          <div v-for="row in pending" :key="row.id" class="flex flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs dark:bg-gray-800">
-            <span class="font-medium">{{ row.label }}</span>
-            <span class="text-gray-500">{{ row.costs.map(costText).join('、') || '无资源消耗' }}</span>
-            <span class="text-gray-400">{{ formatDateTime(row.createdAt) }}</span>
-            <span class="min-w-0 flex-1 truncate text-gray-500">{{ row.message }}</span>
-            <BaseButton size="sm" variant="secondary" @click="acknowledge(row.id)">
-              已核对
-            </BaseButton>
-          </div>
+          {{ pending.length }} 笔操作结果待核对
+        </p>
+        <p class="text-xs text-amber-700 leading-5 dark:text-amber-300">
+          这些操作已发出但未获得可确认的回包，后端会持续预留对应资源并拒绝同类操作。请先在游戏里确认结果，再解除保护。
+        </p>
+        <div v-for="row in pending" :key="row.id" class="flex flex-wrap items-center gap-2 rounded-lg bg-white px-3 py-2 text-xs dark:bg-gray-800">
+          <span class="font-medium">{{ row.label }}</span>
+          <span class="text-gray-500">{{ row.costs.map(costText).join('、') || '无资源消耗' }}</span>
+          <span class="text-gray-400">{{ formatDateTime(row.createdAt) }}</span>
+          <span class="min-w-0 flex-1 truncate text-gray-500">{{ row.message }}</span>
+          <BaseButton size="sm" variant="secondary" @click="acknowledge(row.id)">
+            已核对
+          </BaseButton>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-1.5 text-xs">
+        <div
+          v-for="resource in resources"
+          :key="resource.key"
+          class="flex items-center gap-1.5 rounded-lg bg-gray-50 px-2.5 py-1.5 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300"
+        >
+          <img v-if="resource.image" :src="resource.image" :alt="resource.label" class="h-4 w-4 rounded object-contain">
+          <span>{{ resource.label }}</span>
+          <span class="font-medium">{{ resource.value }}</span>
+          <span v-if="resource.locked" class="text-gray-400">（锁定 {{ formatQuantity(resource.locked) }}）</span>
+        </div>
+      </div>
+
+      <div v-if="$slots.tabs" class="mt-4">
+        <slot
+          name="tabs"
+          :active-view="activeView"
+        />
+      </div>
+
+      <div class="mt-3">
+        <div v-if="loading" class="mb-3 rounded-lg bg-gray-50 px-4 py-2 text-xs text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+          正在读取{{ viewLabel }}分区…
         </div>
 
-        <div class="flex flex-wrap gap-1.5 text-xs">
-          <div
-            v-for="resource in resources"
-            :key="resource.key"
-            class="flex items-center gap-1.5 rounded-lg bg-gray-50 px-2.5 py-1.5 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300"
-          >
-            <img v-if="resource.image" :src="resource.image" :alt="resource.label" class="h-4 w-4 rounded object-contain">
-            <span>{{ resource.label }}</span>
-            <span class="font-medium">{{ resource.value }}</span>
-            <span v-if="resource.locked" class="text-gray-400">（锁定 {{ formatQuantity(resource.locked) }}）</span>
-          </div>
-        </div>
-
-        <div v-if="$slots.tabs" class="mt-4">
-          <slot
-            name="tabs"
-            :active-view="activeView"
-          />
-        </div>
-
-        <div class="mt-3">
-          <div v-if="loading" class="mb-3 rounded-lg bg-gray-50 px-4 py-2 text-xs text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
-            正在读取{{ viewLabel }}分区…
-          </div>
-
-          <slot
-            :state="state"
-            :active-view="activeView"
-            :on-request="onRequest"
-            :on-direct="onDirect"
-            :refresh="refresh"
-          />
-        </div>
-      </template>
+        <slot
+          :state="state"
+          :active-view="activeView"
+          :on-request="onRequest"
+          :on-direct="onDirect"
+          :refresh="refresh"
+        />
+      </div>
+    </template>
 
     <RanchQuoteDialog
       :show="!!request"

@@ -34,7 +34,7 @@ const model = defineModel<string>()
       :rows="rows || 3"
       :placeholder="placeholder"
       :disabled="disabled"
-      class="base-textarea w-full border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] px-3 py-2 text-sm text-[var(--text-1)] outline-none transition-colors duration-150 placeholder:text-[var(--text-3)] disabled:bg-[var(--surface-2)] disabled:text-[var(--text-3)] focus:border-[var(--theme-primary)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--theme-primary)_22%,transparent)]"
+      class="base-textarea w-full border border-[var(--surface-border)] rounded-lg bg-[var(--surface-1)] px-3 py-2 text-sm text-[var(--text-1)] outline-none transition-colors duration-150 focus:border-[var(--theme-primary)] disabled:bg-[var(--surface-2)] disabled:text-[var(--text-3)] placeholder:text-[var(--text-3)] focus:ring-2 focus:ring-[color-mix(in_srgb,var(--theme-primary)_22%,transparent)]"
     />
     <p v-if="error || hint" :id="`${fieldId}-feedback`" :role="error ? 'alert' : undefined" class="text-sm" :class="error ? 'text-red-600 dark:text-red-400' : 'text-gray-600 dark:text-gray-300'">
       {{ error || hint }}
