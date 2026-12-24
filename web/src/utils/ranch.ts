@@ -62,6 +62,7 @@ export const RANCH_ACTIONS = [
   'buy',
   'place',
   'addGrass',
+  'fillGrass',
   'useCan',
   'useItem',
   'feed',
@@ -106,6 +107,8 @@ export const RANCH_ACTION_FIELDS: Record<RanchAction, string[]> = {
   place: ['ranchId', 'itemId', 'count'],
   /** 好友赠送牧草：带 hostGid 时后端会进入好友牧场，对对方牧草机执行 AddFeed。 */
   addGrass: ['facilityId', 'count', 'hostGid'],
+  /** 一键补满牧草：只传 facilityId，后端自行判断背包是否够、不够用金券买草再补。 */
+  fillGrass: ['facilityId'],
   useCan: ['uid', 'count'],
   useItem: ['uid', 'count'],
   // normalStage / organicStage / produceAfterFeed 是喂养专用参数，后端只在这两个动作里读；
@@ -152,6 +155,7 @@ export const RANCH_ACTION_REQUIRED: Record<RanchAction, string[][]> = {
   buyCan: [['goodsId', 'count']],
   place: [['ranchId', 'itemId', 'count']],
   addGrass: [['facilityId', 'count']],
+  fillGrass: [['facilityId']],
   useCan: [['uid', 'count']],
   useItem: [['uid', 'count']],
   feed: [['all'], ['bucketType', 'ranchId', 'animalId']],
@@ -1357,7 +1361,7 @@ export function buildRanchExecuteBody(action: RanchAction, input: Record<string,
  * 直投协议：喂养 / 催产 / 收获 / 清理 / 帮好友生产不改动资源交易，服务端允许免报价直接执行。
  * 只在这四个动作上开放，其余动作仍必须走 quote → execute，避免绕开报价的成本确认。
  */
-export const RANCH_DIRECT_ACTIONS: RanchAction[] = ['feed', 'produce', 'harvest', 'clean', 'produceFriend']
+export const RANCH_DIRECT_ACTIONS: RanchAction[] = ['feed', 'produce', 'harvest', 'clean', 'produceFriend', 'useCan', 'fillGrass']
 
 export function isRanchDirectAction(action: RanchAction) {
   return RANCH_DIRECT_ACTIONS.includes(action)

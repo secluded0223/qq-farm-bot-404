@@ -90,6 +90,7 @@ function selectTab(value: string) {
           :view="ranchTab"
           :title="ranchMeta.label"
           :icon="ranchMeta.icon"
+          :hide-header="true"
         >
           <template #default="{ state, onRequest, onDirect, refresh, activeView }">
             <RanchAnimalsPanel
@@ -99,10 +100,10 @@ function selectTab(value: string) {
               @direct="onDirect"
               @refresh="refresh()"
             />
-            <RanchFacilitiesPanel v-else-if="activeView === 'facilities'" :state="state" @request="onRequest" />
+            <RanchFacilitiesPanel v-else-if="activeView === 'facilities'" :state="state" @request="onRequest" @direct="onDirect" />
             <RanchLabPanel v-else-if="activeView === 'lab'" :state="state" @request="onRequest" @refresh="refresh()" />
             <RanchDecorPanel v-else-if="activeView === 'decor'" :state="state" @request="onRequest" @refresh="refresh()" />
-            <RanchBagPanel v-else-if="activeView === 'bag'" :state="state" @request="onRequest" />
+            <RanchBagPanel v-else-if="activeView === 'bag'" :state="state" @request="onRequest" @direct="onDirect" />
             <RanchTasksPanel v-else-if="activeView === 'tasks'" :state="state" @request="onRequest" />
           </template>
         </RanchSceneHost>
