@@ -4,6 +4,7 @@ import type { RuntimeLogEntry } from '@/utils/runtime-log'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import RanchCareerPanel from '@/components/ranch/RanchCareerPanel.vue'
+import RanchTodayStats from '@/components/ranch/RanchTodayStats.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
 import { useRanchStore } from '@/stores/ranch'
@@ -605,6 +606,10 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
+          </div>
+
+          <div class="min-h-0 flex flex-1 flex-col overflow-hidden">
+            <RanchTodayStats />
           </div>
         </div>
       </div>
