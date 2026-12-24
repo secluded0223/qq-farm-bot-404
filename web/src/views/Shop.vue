@@ -570,24 +570,33 @@ onMounted(() => {
       :params="ranchParams"
       title="牧场商店"
       icon="i-carbon-store"
+      :hide-header="true"
     >
-      <template #tabs>
-        <div aria-label="牧场商城分区" class="segmented">
-          <button
-            v-for="item in RANCH_SHOP_VIEWS"
-            :key="item.value"
-            class="segmented-item"
-            :class="{ 'is-active': ranchView === item.value }"
-            :aria-pressed="ranchView === item.value"
-            @click="ranchView = item.value"
-          >
-            {{ item.label }}
-          </button>
+      <template #tabs="{ loading, disabled, refresh }">
+        <div class="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <ShopAccountHeader
+            :account-name="currentAccount?.name"
+            :level="currentLevel"
+            :gold="headerGold"
+            :coupon="headerCoupon"
+            :diamond="headerDiamond"
+            :gold-bean="headerGoldBean"
+          />
+          <ShopTabToolbar
+            v-model:tab="ranchView"
+            :tabs="RANCH_SHOP_VIEWS"
+            :ascending="ascending"
+            :sort-enabled="ranchView === 'shop'"
+            :loading="loading"
+            :disabled="disabled"
+            @toggle-ascending="ascending = !ascending"
+            @refresh="refresh()"
+          />
         </div>
       </template>
 
       <template #default="{ state, onRequest, activeView }">
-        <RanchShopPanel v-if="activeView === 'shop'" :state="state" @request="onRequest" @shop-id="onRanchShopId" />
+        <RanchShopPanel v-if="activeView === 'shop'" :state="state" :ascending="ascending" @request="onRequest" @shop-id="onRanchShopId" />
         <RanchCansPanel v-else-if="activeView === 'cans'" :state="state" @request="onRequest" @slot-type="onRanchCansSlot" />
         <RanchCansPanel v-else-if="activeView === 'mall'" catalog="mall" :state="state" @request="onRequest" @slot-type="onRanchCansSlot" />
         <RanchMarketPanel v-else-if="activeView === 'market'" :state="state" @request="onRequest" />

@@ -36,9 +36,7 @@ test('商城页签接入稀有商店并复用现有工具栏', () => {
     assert.match(view, /tab === 'rare'/)
     assert.match(view, /<RareShopPanel \/>/)
     const toolbar = read('web/src/components/shop/ShopTabToolbar.vue')
-    assert.match(toolbar, /'rare'/)
-    assert.match(toolbar, /rare:/)
-    assert.match(toolbar, /value: 'rare'/)
+    assert.match(toolbar, /value: 'rare', label: '稀有商店'/)
 });
 
 test('商城 store 的稀有接口带账号隔离、价格漂移复核与购买上限', () => {

@@ -24,10 +24,15 @@ const props = withDefaults(defineProps<{
   params?: Record<string, any>
   title?: string
   icon?: string
+  hideHeader?: boolean
+  /** 对齐农场页面：去掉外层白卡背景与刷新时的分区加载提示，内容直接铺在页面上。 */
+  plain?: boolean
 }>(), {
   params: undefined,
   title: '牧场',
   icon: 'i-carbon-wheat',
+  hideHeader: false,
+  plain: false,
 })
 
 const accountStore = useAccountStore()
@@ -152,8 +157,8 @@ defineExpose({ refresh, switchView })
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+  <section :class="plain ? '' : 'space-y-4'">
+    <div v-if="!hideHeader" class="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
       <div class="min-w-0 flex flex-wrap items-center gap-2">
         <slot
           name="badges"
@@ -234,18 +239,21 @@ defineExpose({ refresh, switchView })
         </div>
       </div>
 
-      <div v-if="$slots.tabs" class="mt-4">
+      <div v-if="loading && !plain" class="mb-3 rounded-lg bg-gray-50 px-4 py-2 text-xs text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
+        正在读取{{ viewLabel }}分区…
+      </div>
+
+      <div v-if="$slots.tabs" :class="hideHeader ? '' : 'mt-4'">
         <slot
           name="tabs"
           :active-view="activeView"
+          :loading="loading"
+          :disabled="!currentAccountId"
+          :refresh="refresh"
         />
       </div>
 
-      <div class="mt-3">
-        <div v-if="loading" class="mb-3 rounded-lg bg-gray-50 px-4 py-2 text-xs text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
-          正在读取{{ viewLabel }}分区…
-        </div>
-
+      <div :class="plain ? '' : 'mt-3'">
         <slot
           :state="state"
           :active-view="activeView"

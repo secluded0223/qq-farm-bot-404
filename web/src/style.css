@@ -83,31 +83,65 @@ body {
 .base-button:active:not(:disabled):not([aria-disabled='true']) {
   transition-duration: 80ms;
 }
-.base-input, .base-select-trigger {
+.base-input,
+.base-select-trigger {
   min-height: 2.5rem;
 }
 
+/* Shared sizing for native form controls that cannot use the base components. */
+.ui-form-control {
+  min-height: 2.5rem;
+  border: 1px solid var(--surface-border-strong);
+  border-radius: 0.5rem;
+  background: var(--input-bg);
+  padding: 0.5rem 0.75rem;
+  color: inherit;
+  outline: none;
+  transition:
+    border-color 150ms,
+    box-shadow 150ms;
+}
+.ui-form-control:focus {
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 18%, transparent);
+}
+.ui-form-control:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 @media (pointer: coarse) {
-  .base-button, button, [role='option'] {
+  .base-button,
+  button,
+  [role='option'] {
     min-height: 44px;
   }
   button {
     min-width: 44px;
   }
-  .base-input, .base-textarea, .base-select-trigger {
+  .base-input,
+  .base-textarea,
+  .base-select-trigger {
+    min-height: 44px;
     font-size: 1rem;
+  }
+  .ui-form-control {
+    min-height: 44px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation: none !important;
     transition-property: opacity, color, background-color, border-color !important;
     transition-duration: 100ms !important;
     scroll-behavior: auto !important;
   }
   .base-button:active,
-  [class*='-enter-from'], [class*='-leave-to'],
+  [class*='-enter-from'],
+  [class*='-leave-to'],
   .confirm-modal-enter-from .confirm-modal,
   .confirm-modal-leave-to .confirm-modal {
     transform: none !important;
@@ -115,9 +149,15 @@ body {
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  :root { --input-bg: #fff; }
-  .dark { --input-bg: #111827; }
-  .glass-panel, .ui-subtle-panel, .account-menu-surface {
+  :root {
+    --input-bg: #fff;
+  }
+  .dark {
+    --input-bg: #111827;
+  }
+  .glass-panel,
+  .ui-subtle-panel,
+  .account-menu-surface {
     background: var(--surface-1) !important;
     backdrop-filter: none !important;
   }
@@ -139,14 +179,22 @@ body {
     --surface-border: #cbd5e1;
     --muted-text: #e2e8f0;
   }
-  .glass-panel, .ui-card, .ui-card-elevated, .base-input,
-  .base-textarea, .base-select-trigger, .confirm-modal {
+  .glass-panel,
+  .ui-card,
+  .ui-card-elevated,
+  .base-input,
+  .base-textarea,
+  .base-select-trigger,
+  .confirm-modal {
     border: 1px solid var(--surface-border) !important;
   }
 }
 
 @media (prefers-contrast: more) {
-  .text-gray-400, .text-gray-500 { color: var(--muted-text) !important; }
+  .text-gray-400,
+  .text-gray-500 {
+    color: var(--muted-text) !important;
+  }
 }
 
 /* Keep transient controls legible and reachable without adding decorative motion. */
@@ -154,7 +202,8 @@ body {
   cursor: not-allowed;
   opacity: 0.6;
 }
-.account-menu-surface button, .account-menu-surface a {
+.account-menu-surface button,
+.account-menu-surface a {
   min-height: 2.75rem;
 }
 :where(h1, h2, h3) {

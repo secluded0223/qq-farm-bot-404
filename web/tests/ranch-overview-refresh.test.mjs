@@ -13,7 +13,6 @@ test('牧场概览不会重复叠加刷新请求，日志刷新使用独立 load
   assert.match(panel, /if \(!currentAccountId\.value \|\| loading\.value\)/)
   assert.match(panel, /if \(!currentAccountId\.value \|\| logsLoading\.value\)/)
   assert.match(panel, /:loading="logsLoading"/)
-  assert.match(panel, /:loading="loading" :disabled="loading"/)
   assert.doesNotMatch(panel, /setInterval/)
 })
 

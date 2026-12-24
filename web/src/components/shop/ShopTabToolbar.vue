@@ -1,47 +1,38 @@
 <script setup lang="ts">
 import BaseButton from '@/components/ui/BaseButton.vue'
 
-type ShopTab = 'seed' | 'decoration' | 'mystery' | 'rare' | 'skin' | 'petDecor' | 'limited'
+interface ToolbarTab { value: string, label: string }
 
-defineProps<{
-  tab: ShopTab
-  ascending: boolean
+const props = withDefaults(defineProps<{
+  tab: string
+  ascending?: boolean
   loading: boolean
   disabled: boolean
-}>()
+  tabs?: readonly ToolbarTab[]
+  showSort?: boolean
+  sortEnabled?: boolean
+}>(), {
+  ascending: true,
+  tabs: undefined,
+  showSort: true,
+  sortEnabled: undefined,
+})
 
 const emit = defineEmits<{
-  (e: 'update:tab', value: ShopTab): void
+  (e: 'update:tab', value: string): void
   (e: 'toggleAscending'): void
   (e: 'refresh'): void
 }>()
 
-const L = {
-  seed: '\u79CD\u5B50\u5546\u5E97',
-  decoration: '\u9053\u5177\u5546\u5E97',
-  mystery: '\u795E\u79D8\u5546\u4EBA',
-  rare: '\u7A00\u6709\u5546\u5E97',
-  asc: '\u7B49\u7EA7\u5347\u5E8F',
-  desc: '\u7B49\u7EA7\u964D\u5E8F',
-  sort: '\u6392\u5E8F',
-  refresh: '\u5237\u65B0',
-}
-
-const tabs: Array<{ value: ShopTab, label: string }> = [
-  { value: 'seed', label: L.seed },
-  { value: 'decoration', label: L.decoration },
+const defaultTabs: readonly ToolbarTab[] = [
+  { value: 'seed', label: '种子商店' },
+  { value: 'decoration', label: '道具商店' },
   { value: 'skin', label: '场景装扮' },
   { value: 'petDecor', label: '宠物装扮' },
-  { value: 'rare', label: L.rare },
+  { value: 'rare', label: '稀有商店' },
   { value: 'limited', label: '限时商店' },
-  { value: 'mystery', label: L.mystery },
-  { value: 'skin', label: '场景装扮' },
-  { value: 'petDecor', label: '宠物装扮' },
+  { value: 'mystery', label: '神秘商人' },
 ]
-
-function tabClasses(active: boolean) {
-  return active ? 'is-active' : ''
-}
 </script>
 
 <template>
@@ -49,10 +40,10 @@ function tabClasses(active: boolean) {
     <div class="max-w-full min-w-0 w-full flex-none overflow-x-auto pb-1 xl:w-auto">
       <div class="segmented">
         <button
-          v-for="item in tabs"
+          v-for="item in (props.tabs || defaultTabs)"
           :key="item.value"
           class="segmented-item"
-          :class="tabClasses(tab === item.value)"
+          :class="{ 'is-active': tab === item.value }"
           :aria-pressed="tab === item.value"
           @click="emit('update:tab', item.value)"
         >
@@ -62,16 +53,17 @@ function tabClasses(active: boolean) {
     </div>
 
     <BaseButton
+      v-if="showSort"
       variant="outline"
       size="sm"
-      :disabled="tab !== 'seed'"
+      :disabled="!(props.sortEnabled ?? (tab === 'seed'))"
       class="shrink-0 whitespace-nowrap"
-      @click="tab === 'seed' && emit('toggleAscending')"
+      @click="(props.sortEnabled ?? (tab === 'seed')) && emit('toggleAscending')"
     >
-      {{ tab === 'seed' ? (ascending ? L.asc : L.desc) : L.sort }}
+      {{ (props.sortEnabled ?? (tab === 'seed')) ? (ascending ? '等级升序' : '等级降序') : '排序' }}
     </BaseButton>
     <BaseButton size="sm" class="shrink-0 whitespace-nowrap" variant="primary" :loading="loading" :disabled="disabled" @click="emit('refresh')">
-      {{ L.refresh }}
+      刷新
     </BaseButton>
   </div>
 </template>

@@ -122,7 +122,7 @@ function noteOf(task: any) {
         该分类下暂无牧场任务。
       </div>
 
-      <div class="space-y-2">
+      <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
         <div
           v-for="task in visible"
           :key="task.id"

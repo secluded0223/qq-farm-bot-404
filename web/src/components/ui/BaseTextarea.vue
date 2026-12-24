@@ -44,6 +44,7 @@ const model = defineModel<string>()
 
 <style scoped>
 .base-textarea {
+  border-color: var(--surface-border-strong);
   background: var(--input-bg);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }

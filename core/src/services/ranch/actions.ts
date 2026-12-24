@@ -516,7 +516,8 @@ async function operate(action: string, input: any = {}, feedStage?: RanchFeedSta
                 const shop = await catalog(raw, 6);
                 const good = shop.goods.find((g: any) => g.available && Number(g.reward?.id) === 7001 && String(g.reward?.count) === '1' && Number(g.price?.id) === 1007 && BigInt(g.price?.count || 0) > 0n);
                 let guard = 0;
-                while (good && stock < room && guard++ < 30) {
+                while (stock < room && guard++ < 30) {
+                    if (!good) break;
                     const perPrice = Number(good.price.count);
                     const byMoney = perPrice > 0 ? Number(bagAvailable(raw, 1007) / BigInt(perPrice)) : 0;
                     const remainingLimit = good.remaining === null || good.remaining === undefined ? (room - stock) : Number(good.remaining);

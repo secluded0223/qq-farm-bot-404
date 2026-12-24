@@ -274,17 +274,18 @@ function fillMaxCount() {
             @click="filter = row.value"
           >
             {{ row.label }}
+            <span class="ml-1 text-xs opacity-70">({{ row.value === 'all' ? items.length : items.filter(item => kindOf(item) === row.value).length }})</span>
           </button>
         </div>
-        <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-          共 {{ items.length }} 批物品
-        </span>
-        <BaseButton v-if="hasLockable" variant="secondary" size="sm" :aria-pressed="batchLockMode" @click="toggleBatchLockMode">
-          {{ batchLockMode ? '退出批量' : '批量锁定' }}
-        </BaseButton>
-        <BaseButton v-if="!batchLockMode" variant="primary" size="sm" :disabled="!sellable.length" @click="requestSellAll">
-          一键出售产物
-        </BaseButton>
+        <div class="flex flex-wrap items-center gap-2">
+          <BaseButton v-if="hasLockable" :variant="batchLockMode ? 'primary' : 'secondary'" size="sm" :aria-pressed="batchLockMode" @click="toggleBatchLockMode">
+            {{ batchLockMode ? '退出锁定' : '锁定管理' }}
+          </BaseButton>
+          <BaseButton v-if="!batchLockMode" variant="primary" size="sm" :disabled="!sellable.length" @click="requestSellAll">
+            一键出售产物
+          </BaseButton>
+          <span class="ml-auto text-sm text-gray-500">共 {{ items.length }} 批物品</span>
+        </div>
       </div>
 
       <div v-if="batchLockMode" class="flex flex-wrap items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 dark:bg-gray-900/40">
@@ -308,7 +309,7 @@ function fillMaxCount() {
         <div
           v-for="item in visible"
           :key="item.uid"
-          class="group relative min-w-0 flex flex-col items-center rounded-lg border border-gray-200 bg-white p-3 text-center transition-colors dark:border-gray-700 dark:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600"
+          class="group relative min-w-0 flex flex-col items-center border border-gray-200 rounded-lg bg-white p-3 text-center transition-colors dark:border-gray-700 hover:border-gray-300 dark:bg-gray-800 dark:hover:border-gray-600"
           :class="{
             'ring-1 ring-amber-500 dark:ring-amber-400': batchLockMode && selectedUids.includes(item.uid),
             'opacity-50': batchLockMode && !item.lockable,
@@ -326,37 +327,37 @@ function fillMaxCount() {
             <span class="text-[13px]" :class="item.locked ? 'i-carbon-locked' : 'i-carbon-unlocked'" />
           </button>
 
-          <div class="mb-2 mt-1 flex h-16 w-16 items-center justify-center rounded-lg bg-gray-50 ring-1 ring-gray-100 dark:bg-gray-700/40 dark:ring-gray-700">
+          <div class="mb-2 mt-1 h-16 w-16 flex items-center justify-center rounded-lg bg-gray-50 ring-1 ring-gray-100 dark:bg-gray-700/40 dark:ring-gray-700">
             <img v-if="item.image" :src="item.image" :alt="item.name" class="h-full w-full object-contain p-1.5" loading="lazy">
             <div v-else class="i-carbon-package text-2xl text-gray-300" />
           </div>
-          <div class="w-full truncate text-[13px] font-medium leading-snug text-gray-800 dark:text-gray-100" :title="item.name">
+          <div class="w-full truncate text-[13px] text-gray-800 font-medium leading-snug dark:text-gray-100" :title="item.name">
             {{ item.name }}
           </div>
-          <div class="mt-0.5 text-[13px] font-semibold tabular-nums text-gray-600 dark:text-gray-300">
+          <div class="mt-0.5 text-[13px] text-gray-600 font-semibold tabular-nums dark:text-gray-300">
             ×{{ formatQuantity(item.count) }}
           </div>
-          <div class="mt-1.5 flex min-h-[18px] flex-wrap items-center justify-center gap-1 text-[10px] leading-none">
+          <div class="mt-1.5 min-h-[18px] flex flex-wrap items-center justify-center gap-1 text-[10px] leading-none">
             <span
               v-if="item.husbandryType"
               class="rounded px-1.5 py-0.5"
               :class="item.husbandryType === '棚'
                 ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'
                 : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'"
-            >
-              {{ item.husbandryType }}幼崽
-            </span>
+            >{{ item.husbandryType }}幼崽</span>
             <span v-if="item.giantCub" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">巨大幼崽</span>
             <span v-if="!actionsFor(item).length" class="rounded bg-gray-50 px-1.5 py-0.5 text-gray-500 dark:bg-gray-900/40">无牧场操作</span>
             <span v-if="item.canSell && !PRODUCT_TYPES.includes(Number(item.type))" class="rounded bg-sky-50 px-1.5 py-0.5 text-sky-600 dark:bg-sky-950/40 dark:text-sky-300">可单卖</span>
             <span v-if="item.locked" class="rounded bg-gray-100 px-1.5 py-0.5 text-gray-500 dark:bg-gray-900/40">已锁定</span>
           </div>
           <div class="mt-1 min-h-[16px] w-full truncate text-[11px] text-gray-400" :title="item.sellPrices.length ? `单价 ${unitPrice(item)}` : ''">
-            <template v-if="item.sellPrices.length">单价 {{ unitPrice(item) }}</template>
+            <template v-if="item.sellPrices.length">
+              单价 {{ unitPrice(item) }}
+            </template>
           </div>
 
           <div class="mt-auto w-full pt-2.5">
-            <label v-if="batchLockMode && item.lockable" class="flex h-9 items-center justify-center gap-2 rounded-md bg-amber-50 text-xs text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
+            <label v-if="batchLockMode && item.lockable" class="h-9 flex items-center justify-center gap-2 rounded-md bg-amber-50 text-xs text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
               <input v-model="selectedUids" type="checkbox" :value="item.uid" :aria-label="`选择${item.name}`" class="h-4 w-4 accent-amber-500">
               选择此项
             </label>
@@ -366,7 +367,9 @@ function fillMaxCount() {
               class="h-9 w-full rounded-lg text-xs text-white font-medium transition hover:brightness-105"
               style="background: var(--theme-primary)"
               @click="openItem(item)"
-            >操作</button>
+            >
+              操作
+            </button>
           </div>
         </div>
       </div>
@@ -374,14 +377,16 @@ function fillMaxCount() {
 
     <Teleport to="body">
       <div v-if="activeItem" class="fixed inset-0 z-[9999] flex items-end justify-center bg-black/40 p-4 sm:items-center" @click.self="closeItemDialog">
-        <div class="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl dark:bg-gray-800">
+        <div class="max-w-sm w-full rounded-xl bg-white p-4 shadow-xl dark:bg-gray-800">
           <div class="mb-3 flex items-center gap-3">
             <div class="h-14 w-14 flex shrink-0 items-center justify-center rounded-lg bg-gray-50 ring-1 ring-gray-100 dark:bg-gray-700/40 dark:ring-gray-700">
               <img v-if="activeItem.image" :src="activeItem.image" :alt="activeItem.name" class="h-full w-full object-contain p-1">
               <div v-else class="i-carbon-package text-2xl text-gray-300" />
             </div>
             <div class="min-w-0 flex-1">
-              <div class="truncate text-sm font-medium text-gray-800 dark:text-gray-100">{{ activeItem.name }}</div>
+              <div class="truncate text-sm text-gray-800 font-medium dark:text-gray-100">
+                {{ activeItem.name }}
+              </div>
               <div class="mt-0.5 truncate text-xs text-gray-500 tabular-nums dark:text-gray-400">
                 拥有 ×{{ formatQuantity(activeItem.count) }}<span v-if="activeItem.sellPrices.length"> · 单价 {{ unitPrice(activeItem) }}</span>
               </div>
@@ -398,7 +403,7 @@ function fillMaxCount() {
               :options="targetOptions(activeItem)"
               :placeholder="activeItem.husbandryType ? `选择${activeItem.husbandryType}` : '选择栏舍'"
               label="放养栏舍"
-              class="w-full min-w-0"
+              class="min-w-0 w-full"
               :aria-label="`${activeItem.name}放养栏舍`"
             />
             <div class="flex flex-col gap-1.5">
@@ -414,9 +419,11 @@ function fillMaxCount() {
                 />
                 <button
                   type="button"
-                  class="h-10 shrink-0 rounded-lg border border-gray-200 px-3 text-sm text-gray-600 font-medium transition hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
+                  class="h-10 shrink-0 border border-gray-200 rounded-lg px-3 text-sm text-gray-600 font-medium transition dark:border-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700"
                   @click="fillMaxCount"
-                >最大</button>
+                >
+                  最大
+                </button>
               </div>
             </div>
 
@@ -430,7 +437,9 @@ function fillMaxCount() {
                 :style="row.primary ? { background: 'var(--theme-primary)' } : {}"
                 :disabled="!!activeItem.animalId && row.key === 'place' && !targetOptions(activeItem).length"
                 @click="onDialogAction(row.key)"
-              >{{ row.label }}</button>
+              >
+                {{ row.label }}
+              </button>
             </div>
           </div>
         </div>
