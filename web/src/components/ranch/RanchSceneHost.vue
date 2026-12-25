@@ -226,22 +226,6 @@ defineExpose({ refresh, switchView })
         </div>
       </div>
 
-      <div class="flex flex-wrap gap-1.5 text-xs">
-        <div
-          v-for="resource in resources"
-          :key="resource.key"
-          class="flex items-center gap-1.5 rounded-lg bg-gray-50 px-2.5 py-1.5 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300"
-        >
-          <img v-if="resource.image" :src="resource.image" :alt="resource.label" class="h-4 w-4 rounded object-contain">
-          <span>{{ resource.label }}</span>
-          <span class="font-medium">{{ resource.value }}</span>
-          <span v-if="resource.locked" class="text-gray-400">（锁定 {{ formatQuantity(resource.locked) }}）</span>
-        </div>
-      </div>
-
-      <div v-if="loading && !plain" class="mb-3 rounded-lg bg-gray-50 px-4 py-2 text-xs text-gray-500 dark:bg-gray-900/40 dark:text-gray-400">
-        正在读取{{ viewLabel }}分区…
-      </div>
 
       <div v-if="$slots.tabs" :class="hideHeader ? '' : 'mt-4'">
         <slot
