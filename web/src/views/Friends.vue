@@ -1103,7 +1103,7 @@ async function handleBatchAddKnownFriendGids() {
       </template>
     </template>
 
-    <RanchSceneHost v-else view="friends" title="好友牧场" icon="i-carbon-user-multiple">
+    <RanchSceneHost v-else view="friends" title="好友牧场" icon="i-carbon-user-multiple" :hide-refresh="true">
       <template #default="{ state, onRequest, onDirect }">
         <RanchFriendsPanel :state="state" @request="onRequest" @direct="onDirect" />
       </template>

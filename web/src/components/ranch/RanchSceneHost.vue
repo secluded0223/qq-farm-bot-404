@@ -25,6 +25,8 @@ const props = withDefaults(defineProps<{
   title?: string
   icon?: string
   hideHeader?: boolean
+  /** 隐藏标题栏右侧的「刷新」按钮（仍保留自动刷新与事件触发的刷新）。 */
+  hideRefresh?: boolean
   /** 对齐农场页面：去掉外层白卡背景与刷新时的分区加载提示，内容直接铺在页面上。 */
   plain?: boolean
 }>(), {
@@ -32,6 +34,7 @@ const props = withDefaults(defineProps<{
   title: '牧场',
   icon: 'i-carbon-wheat',
   hideHeader: false,
+  hideRefresh: false,
   plain: false,
 })
 
@@ -170,7 +173,7 @@ defineExpose({ refresh, switchView })
 
       <div class="flex shrink-0 flex-wrap items-center gap-2">
         <slot name="actions" :loading="loading" :disabled="!currentAccountId" />
-        <BaseButton variant="secondary" size="sm" :loading="loading" :disabled="!currentAccountId" @click="refresh()">
+        <BaseButton v-if="!hideRefresh" variant="secondary" size="sm" :loading="loading" :disabled="!currentAccountId" @click="refresh()">
           刷新
         </BaseButton>
       </div>
