@@ -27,6 +27,12 @@ const componentTag = computed(() => {
 
 const baseClasses = 'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium base-button transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-55 active:scale-[0.99]'
 
+// 不可用（disabled 且非 loading）时不再沿用品牌主色：改为中性表面 + 弱文字，
+// 让「能点的」和「不能点的」在灰度下一眼可分，同时避免白字蓝底的低对比。
+const unavailableClasses = computed(() => (props.disabled && !props.loading
+  ? 'text-[var(--text-3)]! bg-[var(--surface-2)]! border border-[var(--surface-border)] shadow-none! opacity-100!'
+  : ''))
+
 const variantClasses = computed(() => {
   switch (props.variant) {
     case 'primary':
@@ -65,6 +71,8 @@ const sizeClasses = computed(() => {
 const widthClasses = computed(() => props.block ? 'w-full' : '')
 
 const buttonStyle = computed(() => {
+  if (props.disabled && !props.loading)
+    return {}
   if (props.variant === 'primary' || (!props.variant && props.variant !== 'secondary' && props.variant !== 'danger' && props.variant !== 'success' && props.variant !== 'ghost' && props.variant !== 'outline' && props.variant !== 'text')) {
     return { background: 'var(--theme-primary)' }
   }
@@ -85,7 +93,7 @@ const buttonStyle = computed(() => {
     :disabled="!to && !href ? disabled || loading : undefined"
     :aria-disabled="disabled || loading || undefined"
     :aria-busy="loading || undefined"
-    :class="[baseClasses, variantClasses, sizeClasses, widthClasses]"
+    :class="[baseClasses, variantClasses, sizeClasses, widthClasses, unavailableClasses]"
     :style="buttonStyle"
     v-bind="$attrs"
     @click="disabled || loading ? $event.preventDefault() : emit('click', $event)"
