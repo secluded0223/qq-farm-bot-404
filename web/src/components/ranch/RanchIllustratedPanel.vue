@@ -3,6 +3,7 @@ import type { RanchRequest, RanchState } from '@/utils/ranch'
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
 import api from '@/api'
+import GoodsCardShell from '@/components/shop/GoodsCardShell.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
 import { useToastStore } from '@/stores/toast'
@@ -326,40 +327,36 @@ function giantText(animal: any) {
             </div>
           </div>
 
-          <div class="grid grid-cols-1 gap-3 2xl:grid-cols-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-            <button
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+            <GoodsCardShell
               v-for="entry in shinyAnimals"
               :key="entry.id"
-              type="button"
-              class="h-full min-w-0 flex flex-col border rounded-xl bg-white p-3 text-left shadow-sm transition dark:bg-gray-800"
+              :name="shinyTileName(entry)"
+              :image="entry.image"
+              role="button"
+              tabindex="0"
+              class="cursor-pointer transition"
               :class="[
-                entry.hasShine ? 'border-amber-200 dark:border-amber-800/60' : 'border-gray-200 opacity-65 dark:border-gray-700',
+                entry.hasShine ? '' : 'opacity-65',
                 selectedShinyId === entry.id ? 'ring-2 ring-amber-300/70 dark:ring-amber-600/60' : '',
               ]"
               @click="selectedShinyId = entry.id"
+              @keydown.enter.prevent="selectedShinyId = entry.id"
+              @keydown.space.prevent="selectedShinyId = entry.id"
             >
-              <div class="flex items-start gap-2">
-                <img v-if="entry.image" :src="entry.image" :alt="entry.name" class="h-10 w-10 shrink-0 rounded object-contain">
-                <div v-else class="i-carbon-star h-10 w-10 shrink-0 text-xl text-gray-300" />
-                <div class="min-w-0 flex-1">
-                  <p class="truncate text-sm font-medium">
-                    {{ shinyTileName(entry) }}
-                  </p>
-                  <p class="mt-0.5 truncate text-[12px] text-gray-500">
-                    稀有度 {{ entry.rarity }} · 闪耀成色 {{ entry.collectedColors }}/5
-                  </p>
+              <div class="mt-1 text-center text-xs text-gray-500 leading-5 dark:text-gray-400">
+                <div>稀有度 {{ entry.rarity }} · 闪耀成色 {{ entry.collectedColors }}/5</div>
+                <div class="line-clamp-2 mt-1">
+                  {{ entry.hasShine ? shinyColorSummary(entry) : '尚未点亮成色' }}
                 </div>
-                <span v-if="entry.isNew" class="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">NEW</span>
               </div>
-              <p class="line-clamp-2 mt-2 text-[12px] text-gray-500 dark:text-gray-400">
-                {{ entry.hasShine ? shinyColorSummary(entry) : '尚未点亮成色' }}
-              </p>
-              <div class="mt-auto min-h-5 flex flex-wrap items-center gap-1.5 pt-1.5 text-[12px]">
+              <div class="mt-auto min-h-5 flex flex-wrap items-center justify-center gap-1.5 pt-2 text-xs">
+                <span v-if="entry.isNew" class="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">NEW</span>
                 <span class="inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
                   <span class="i-carbon-star" />已点亮 {{ entry.collectedColors }}/5 色
                 </span>
               </div>
-            </button>
+            </GoodsCardShell>
           </div>
         </template>
       </template>
@@ -368,35 +365,27 @@ function giantText(animal: any) {
         <div v-if="!giantEntries.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-8 text-center text-sm text-gray-500 dark:border-gray-700">
           服务端未下发巨大化产物条目。
         </div>
-        <div class="grid grid-cols-1 gap-3 2xl:grid-cols-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-          <div
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+          <GoodsCardShell
             v-for="entry in giantEntries"
             :key="entry.id"
-            class="h-full min-w-0 flex flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            :name="entry.name"
+            :image="entry.image"
             :class="entry.unlocked ? '' : 'opacity-60'"
           >
-            <div class="flex items-start gap-2">
-              <img v-if="entry.image" :src="entry.image" :alt="entry.name" class="h-10 w-10 shrink-0 rounded object-contain">
-              <div v-else class="i-fas-star h-10 w-10 shrink-0 text-xl text-gray-300" />
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-medium">
-                  {{ entry.name }}
-                </p>
-                <p class="mt-0.5 truncate text-[12px] text-gray-500">
-                  巨大化产物 · 进度 {{ formatQuantity(entry.progress) }}
-                </p>
+            <div class="mt-1 text-center text-xs text-gray-500 leading-5 dark:text-gray-400">
+              <div>巨大化产物 · 进度 {{ formatQuantity(entry.progress) }}</div>
+              <div class="mt-1 break-words">
+                {{ entry.unlocked ? (entry.giant ? giantText(entry) : '已获得巨大化个体') : '未收录' }}
               </div>
-              <span v-if="entry.giant?.isNew" class="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">NEW</span>
             </div>
-            <p class="mt-2 truncate text-[12px] text-gray-500 dark:text-gray-400">
-              {{ entry.unlocked ? (entry.giant ? giantText(entry) : '已获得巨大化个体') : '未收录' }}
-            </p>
-            <div class="mt-auto min-h-5 flex flex-wrap items-center gap-1.5 pt-1.5 text-[12px]">
+            <div class="mt-auto min-h-5 flex flex-wrap items-center justify-center gap-1.5 pt-2 text-xs">
+              <span v-if="entry.giant?.isNew" class="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">NEW</span>
               <span v-if="entry.giant" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">
                 {{ entry.giant.unlocked ? `巨大化 ${entry.giant.tierName || `T${entry.giant.tier}`}` : '巨大化未解锁' }}
               </span>
             </div>
-          </div>
+          </GoodsCardShell>
         </div>
       </template>
 
@@ -429,35 +418,27 @@ function giantText(animal: any) {
         <div v-if="!animals.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-8 text-center text-sm text-gray-500 dark:border-gray-700">
           图鉴列表为空。
         </div>
-        <div class="grid grid-cols-1 gap-3 2xl:grid-cols-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-          <div
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+          <GoodsCardShell
             v-for="animal in animals"
             :key="animal.id"
-            class="h-full min-w-0 flex flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800"
+            :name="animal.name"
+            :image="animal.image"
             :class="animal.unlocked ? '' : 'opacity-60'"
           >
-            <div class="flex items-start gap-2">
-              <img v-if="animal.image" :src="animal.image" :alt="animal.name" class="h-10 w-10 shrink-0 rounded object-contain">
-              <div v-else class="i-fas-paw h-10 w-10 shrink-0 text-xl text-gray-300" />
-              <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-medium">
-                  {{ animal.name }}
-                </p>
-                <p class="mt-0.5 truncate text-[12px] text-gray-500">
-                  稀有度 {{ animal.rarity }} · 层级 {{ animal.layer }} · 进度 {{ formatQuantity(animal.progress) }}
-                </p>
+            <div class="mt-1 text-center text-xs text-gray-500 leading-5 dark:text-gray-400">
+              <div>稀有度 {{ animal.rarity }} · 层级 {{ animal.layer }} · 进度 {{ formatQuantity(animal.progress) }}</div>
+              <div class="mt-1 break-words">
+                {{ animal.unlocked ? (animal.giant ? giantText(animal) : '尚未获得巨大化个体') : '未收录' }}
               </div>
-              <span v-if="animal.giant?.isNew" class="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">NEW</span>
             </div>
-            <p class="mt-2 truncate text-[12px] text-gray-500 dark:text-gray-400">
-              {{ animal.unlocked ? (animal.giant ? giantText(animal) : '尚未获得巨大化个体') : '未收录' }}
-            </p>
-            <div class="mt-auto min-h-5 flex flex-wrap items-center gap-1.5 pt-1.5 text-[12px]">
+            <div class="mt-auto min-h-5 flex flex-wrap items-center justify-center gap-1.5 pt-2 text-xs">
+              <span v-if="animal.giant?.isNew" class="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">NEW</span>
               <span v-if="animal.giant" class="rounded bg-purple-50 px-1.5 py-0.5 text-purple-600 dark:bg-purple-950/40 dark:text-purple-300">
                 {{ animal.giant.unlocked ? `巨大化 ${animal.giant.tierName || `T${animal.giant.tier}`}` : '巨大化未解锁' }}
               </span>
             </div>
-          </div>
+          </GoodsCardShell>
         </div>
       </template>
     </template>
