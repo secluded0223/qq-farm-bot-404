@@ -45,8 +45,8 @@ export const defaultAutoCodeRefresh: AutoCodeRefreshConfig = {
 
 const defaultSystemConfigValues: SystemConfig = {
   serverUrl: 'wss://gate-obt.nqf.qq.com/prod/ws',
-  clientVersion: '1.18.2.25_20261218',
-  wxClientVersion: '1.18.2.25_20261218',
+  clientVersion: '1.18.3.29_20261223',
+  wxClientVersion: '1.18.3.29_20261223',
   platform: 'qq',
   os: 'iOS',
   autoCodeRefresh: { ...defaultAutoCodeRefresh },

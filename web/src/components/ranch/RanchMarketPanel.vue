@@ -3,7 +3,7 @@ import type { RanchPurchase, RanchRequest, RanchState } from '@/utils/ranch'
 import { computed } from 'vue'
 import GoodsCardShell from '@/components/shop/GoodsCardShell.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
-import { affordability, formatQuantity, itemLine } from '@/utils/ranch'
+import { affordability, formatDateTime, formatQuantity, itemLine } from '@/utils/ranch'
 import { purchaseMaxCount } from '@/utils/ranch-purchase'
 
 const props = defineProps<{ state: RanchState | null }>()
@@ -130,8 +130,20 @@ function requestExchange(good: MarketGood) {
             :price-label="`兑换成本 ${formatQuantity(good.price.count)} ${good.price.name}`"
             :class="good.available ? '' : 'opacity-70'"
           >
-            <div class="mt-2 break-words text-xs text-gray-500 leading-5 dark:text-gray-400">
-              <div v-if="good.remaining !== null">限购余 {{ good.remaining }}</div>
+            <div class="mt-2 flex flex-col gap-1 text-xs text-gray-500 dark:text-gray-400">
+              <div v-if="good.discounted && good.originalPrice" class="flex flex-wrap items-center justify-center gap-1">
+                <span class="text-gray-400 line-through">{{ formatQuantity(good.originalPrice.count) }} {{ good.price.name }}</span>
+                <span
+                  v-if="good.discountText"
+                  class="rounded bg-rose-50 px-1 py-0 font-semibold text-rose-600 dark:bg-rose-950/40 dark:text-rose-300"
+                  :title="good.discountEndTime ? `折扣截止 ${formatDateTime(good.discountEndTime * 1000)}` : '限时折扣进行中'"
+                >
+                  {{ good.discountText }}
+                </span>
+              </div>
+              <div v-if="good.remaining !== null">
+                限购余 {{ good.remaining }}
+              </div>
               <div v-if="group.orphan">
                 货架位 {{ good.slot }}
               </div>

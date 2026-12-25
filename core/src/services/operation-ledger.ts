@@ -178,8 +178,11 @@ const RANCH_LABELS: Record<string, string> = {
     harvest: '收获', sell: '出售', clean: '清理', activateShed: '解锁棚', activateFacility: '解锁培育所', upgrade: '升级', speedUpUpgrade: '加速升级',
     completeUpgrade: '完成升级', claimTasks: '任务', reportEntry: '引导', exchange: '兑换', claimIllustrated: '图鉴',
     claimDailyShare: '分享礼包', claimDailyBenefit: '每日福利', buyCan: '购买罐头', buyMall: '商城购买', release: '放生',
-    research: '培育', placeDecor: '放置装扮', recallDecor: '收回装扮', claimDecorReward: '装扮礼包', setItemLock: '锁定道具',
-    steal: '偷取', stroke: '抚摸', putMosquito: '放蚊子', cleanFriend: '帮清理', produceFriend: '帮生产',
+    // 闪耀动物装扮 / 培育：没有短名会直接露出英文动作键（claimDecorReward → claimDecorReward），
+    // 与同屏的「出售 / 收获 / 喂养」格格不入；这里给每个动作一个和 LABELS 一致的短名。
+    research: '培育', placeDecor: '放置装扮', recallDecor: '收回装扮', claimDecorReward: '闪耀礼包',
+    // 好友互动动作（流水同样会记）。
+    steal: '偷取', stroke: '抚摸', putMosquito: '放蚊子', cleanFriend: '帮清理', produceFriend: '帮生产', setItemLock: '锁定道具',
 };
 const RANCH_EXP_ID = 1102;
 const RANCH_CURRENCY_ID = 1007;
