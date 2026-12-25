@@ -16,7 +16,6 @@ const emit = defineEmits<{
 }>()
 
 const L = {
-  price: '价格',
   gold: '金币',
   requiredLevel: '需求等级',
   seasons: '季数',
@@ -34,7 +33,7 @@ const L = {
     :name="item.name"
     :image="item.image"
     :level="item.seedLevel"
-    :price-label="item.price === null ? L.priceUnknown : `${L.price} ${formatGoldAmount(item.price)} ${L.gold}`"
+    :price-label="item.price === null ? L.priceUnknown : `${formatGoldAmount(item.price)} ${L.gold}`"
   >
     <div class="mt-2 text-[11px] text-gray-500 leading-5 dark:text-gray-400">
       <div>{{ L.requiredLevel }} {{ item.requiredLevel }}</div>

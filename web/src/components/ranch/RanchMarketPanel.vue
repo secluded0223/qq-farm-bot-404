@@ -130,15 +130,11 @@ function requestExchange(good: MarketGood) {
             :price-label="`兑换成本 ${formatQuantity(good.price.count)} ${good.price.name}`"
             :class="good.available ? '' : 'opacity-70'"
           >
-            <div class="mt-2 break-words text-[11px] text-gray-500 leading-5 dark:text-gray-400">
-              <div v-if="good.requiredLevel">
-                需求等级 {{ good.requiredLevel }}
-              </div>
-              <div>{{ good.remaining === null ? '不限购' : `限购余 ${good.remaining}` }}</div>
+            <div class="mt-2 break-words text-xs text-gray-500 leading-5 dark:text-gray-400">
+              <div v-if="good.remaining !== null">限购余 {{ good.remaining }}</div>
               <div v-if="group.orphan">
                 货架位 {{ good.slot }}
               </div>
-              <div>{{ statusLabel(good) }}</div>
             </div>
             <template #actions>
               <BaseButton class="mt-auto w-full" variant="primary" :disabled="!canExchange(good)" @click="requestExchange(good)">

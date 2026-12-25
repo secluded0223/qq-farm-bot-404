@@ -118,15 +118,14 @@ function requestBuy(good: CanGood) {
           :item-id="good.id"
           :name="good.name"
           :image="good.rewards[0]?.image"
-          :price-label="good.free ? '免费领取' : `价格 ${formatQuantity(good.price.count)} ${good.price.name}`"
+          :price-label="good.free ? '免费领取' : `${formatQuantity(good.price.count)} ${good.price.name}`"
           :class="good.available ? '' : 'opacity-70'"
         >
-          <div class="mt-2 break-words text-[11px] text-gray-500 leading-5 dark:text-gray-400">
+          <div class="mt-2 break-words text-xs text-gray-500 leading-5 dark:text-gray-400">
             <div v-for="(reward, index) in good.rewards" :key="`${reward.id}-${index}`">
               {{ itemLine(reward) }}
             </div>
-            <div>{{ good.remaining === null ? '不限购' : `限购余 ${good.remaining}` }}</div>
-            <div>{{ statusLabel(good) }}</div>
+            <div v-if="good.remaining !== null">限购余 {{ good.remaining }}</div>
           </div>
           <template #actions>
             <BaseButton class="mt-auto w-full" variant="primary" :disabled="!canBuy(good)" @click="requestBuy(good)">

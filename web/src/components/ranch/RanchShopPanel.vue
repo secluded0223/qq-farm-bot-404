@@ -45,13 +45,28 @@ function canBuy(good: any) {
 
 function statusLabel(good: any) {
   if (!good.available)
-    return '已售罄/未解锁'
+    return '未解锁'
   if (maxCount(good) <= 0)
     return '限购已用完'
   const affordable = affordability(good.balance, good.price.count)
   if (affordable === null)
     return '余额未确认'
   return affordable ? '可购买' : `${good.price.name}不足`
+}
+
+/** 幼崽商店的动物配置带着生产/收获经验（MCAnimalConfig.produce_exp / harvest_exp），像农场种子的「每季经验」一样直接展示。 */
+function expText(good: any) {
+  const produceExp = good?.animal?.produce_exp
+  if (produceExp === undefined)
+    return ''
+  return `生产经验 ${produceExp}`
+}
+
+function harvestExpText(good: any) {
+  const harvestExp = good?.animal?.harvest_exp
+  if (harvestExp === undefined)
+    return ''
+  return `收获经验 ${harvestExp}`
 }
 
 function requestBuy(good: any) {
@@ -111,15 +126,13 @@ function requestBuy(good: any) {
           :name="good.reward.name"
           :image="good.reward.image"
           :level="good.requiredLevel"
-          :price-label="`价格 ${formatQuantity(good.price.count)} ${good.price.name}`"
+          :price-label="`${formatQuantity(good.price.count)} ${good.price.name}`"
         >
-          <div class="mt-2 text-[11px] text-gray-500 leading-5 dark:text-gray-400">
-            <div>需求等级 {{ good.requiredLevel ?? '—' }}</div>
-            <div>{{ good.remaining === null ? '不限购' : `限购余 ${good.remaining}` }}</div>
+          <div class="mt-2 text-xs text-gray-500 leading-5 dark:text-gray-400">
+            <div v-if="expText(good)">{{ expText(good) }}</div>
+            <div v-if="harvestExpText(good)">{{ harvestExpText(good) }}</div>
+            <div v-if="good.remaining !== null">限购余 {{ good.remaining }}</div>
           </div>
-          <p class="line-clamp-2 mt-1 text-[11px] text-gray-500 leading-5 dark:text-gray-400">
-            {{ statusLabel(good) }}
-          </p>
           <template #actions>
             <BaseButton class="mt-auto w-full" variant="primary" :disabled="!canBuy(good)" @click="requestBuy(good)">
               {{ canBuy(good) ? '立即购买' : statusLabel(good) }}
