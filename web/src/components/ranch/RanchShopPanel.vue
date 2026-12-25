@@ -96,12 +96,6 @@ function requestBuy(good: any) {
     </div>
 
     <template v-else>
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-          共 {{ goods.length }} 件商品
-        </span>
-      </div>
-
       <div v-if="!goods.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">
         该商店暂无商品。
       </div>
