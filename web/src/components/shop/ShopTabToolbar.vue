@@ -6,15 +6,19 @@ interface ToolbarTab { value: string, label: string }
 const props = withDefaults(defineProps<{
   tab: string
   ascending?: boolean
-  loading: boolean
-  disabled: boolean
+  loading?: boolean
+  disabled?: boolean
   tabs?: readonly ToolbarTab[]
   showSort?: boolean
+  showRefresh?: boolean
   sortEnabled?: boolean
 }>(), {
   ascending: true,
+  loading: false,
+  disabled: false,
   tabs: undefined,
   showSort: true,
+  showRefresh: true,
   sortEnabled: undefined,
 })
 
@@ -62,7 +66,7 @@ const defaultTabs: readonly ToolbarTab[] = [
     >
       {{ (props.sortEnabled ?? (tab === 'seed')) ? (ascending ? '等级升序' : '等级降序') : '排序' }}
     </BaseButton>
-    <BaseButton size="sm" class="shrink-0 whitespace-nowrap" variant="primary" :loading="loading" :disabled="disabled" @click="emit('refresh')">
+    <BaseButton v-if="showRefresh" size="sm" class="shrink-0 whitespace-nowrap" variant="primary" :loading="loading" :disabled="disabled" @click="emit('refresh')">
       刷新
     </BaseButton>
   </div>

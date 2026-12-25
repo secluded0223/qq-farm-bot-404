@@ -573,28 +573,25 @@ onMounted(() => {
       icon="i-carbon-store"
       :hide-header="true"
     >
-      <template #tabs="{ state, loading, disabled, refresh }">
+      <template #tabs="{ state }">
         <div class="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <RanchAccountHeader
             :account-name="currentAccount?.name"
             :level="state?.level ?? 0"
             :resources="state?.resources || []"
           />
+          <!-- 牧场工具栏只保留页签：排序与刷新按钮按需求移除。 -->
           <ShopTabToolbar
             v-model:tab="ranchView"
             :tabs="RANCH_SHOP_VIEWS"
-            :ascending="ascending"
-            :sort-enabled="ranchView === 'shop'"
-            :loading="loading"
-            :disabled="disabled"
-            @toggle-ascending="ascending = !ascending"
-            @refresh="refresh()"
+            :show-sort="false"
+            :show-refresh="false"
           />
         </div>
       </template>
 
       <template #default="{ state, onRequest, activeView }">
-        <RanchShopPanel v-if="activeView === 'shop'" :state="state" :ascending="ascending" @request="onRequest" @shop-id="onRanchShopId" />
+        <RanchShopPanel v-if="activeView === 'shop'" :state="state" @request="onRequest" @shop-id="onRanchShopId" />
         <RanchCansPanel v-else-if="activeView === 'mall'" :state="state" @request="onRequest" @slot-type="onRanchCansSlot" />
         <RanchMarketPanel v-else-if="activeView === 'market'" :state="state" @request="onRequest" />
       </template>
