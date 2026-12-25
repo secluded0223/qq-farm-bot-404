@@ -72,13 +72,12 @@ function statusLabel(good: MarketGood) {
 function requestExchange(good: MarketGood) {
   if (!canExchange(good))
     return
-  const round = `第 ${props.state?.market?.periodDay ?? '?'} 天 第 ${props.state?.market?.roundIndex ?? '?'} 轮`
   emit('request', {
     action: 'exchange',
     input: { goodsId: good.id, count: 1 },
     title: `兑换${good.reward.name}`,
     purchase: purchaseOf(good),
-    note: `集市每期货架与价格都会变化，报价按当前期次（${round}）核算。`,
+    note: '集市每期货架与价格都会变化，报价按当前期次核算。',
   })
 }
 </script>
@@ -90,27 +89,6 @@ function requestExchange(good: MarketGood) {
     </div>
 
     <template v-else>
-      <div class="flex flex-wrap items-center gap-2 text-xs">
-        <span
-          class="rounded-lg px-3 py-1.5 font-medium"
-          :class="market.opened ? 'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300' : 'bg-gray-100 text-gray-500 dark:bg-gray-900/40'"
-        >
-          {{ market.opened ? '集市已开启' : '集市未开启' }}
-        </span>
-        <span
-          class="rounded-lg px-3 py-1.5 font-medium"
-          :class="market.present ? 'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300'"
-        >
-          {{ market.present ? '本期在场' : '本期已离场' }}
-        </span>
-        <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-          第 {{ formatQuantity(market.periodDay) }} 天 · 第 {{ formatQuantity(market.roundIndex) }} 轮
-        </span>
-        <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-          共 {{ market.goods.length }} 件商品
-        </span>
-      </div>
-
       <div v-if="!market.goods.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">
         本期集市没有商品。
       </div>
