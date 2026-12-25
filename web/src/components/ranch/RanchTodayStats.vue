@@ -117,7 +117,7 @@ function valueOf(action: ActionSummary) {
       >
         <div class="min-w-0 flex items-center gap-1.5">
           <div class="shrink-0 text-base" :class="[metaOf(action.key).icon, metaOf(action.key).color]" />
-          <span class="truncate text-xs text-gray-500">{{ labelOf(action) }}</span>
+          <span class="min-w-0 text-xs text-gray-500 leading-4">{{ labelOf(action) }}</span>
         </div>
         <div class="shrink-0 text-sm font-bold tabular-nums">
           {{ valueOf(action) }}

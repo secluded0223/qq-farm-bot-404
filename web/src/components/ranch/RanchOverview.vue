@@ -30,8 +30,9 @@ const { currentAccountId, currentAccount } = storeToRefs(accountStore)
 const { state, loading, loaded, error } = storeToRefs(ranchStore)
 const { logs: statusLogs } = storeToRefs(statusStore)
 
-/** 后端 snapshot 的 currencies 固定为 [1007 金券, 1002 点券, 1005 金豆豆, 1008 松果, 7002 便便]。 */
-const ASSET_ITEM_IDS = [1007, 1002, 1005, 1008]
+/** 后端 snapshot 的 currencies 固定为 [1007 金券, 1002 点券, 1005 金豆豆, 1008 松果, 7002 便便]。
+ *  金豆豆 1005 是农场货币（出售黄金果实获得），不是牧场货币，资产卡不展示。 */
+const ASSET_ITEM_IDS = [1007, 1002, 1008]
 const GRASS_ITEM_ID = 7001
 const LOG_LIMIT = 30
 
@@ -186,7 +187,6 @@ function onVisibilityChange() {
 function assetIcon(resource: { itemId: number }) {
   const icons: Record<number, string> = {
     1002: 'i-carbon-ticket',
-    1005: 'i-carbon-currency-yen',
     1007: 'i-carbon-ticket',
     1008: 'i-carbon-tree',
   }
@@ -441,9 +441,9 @@ onBeforeUnmount(() => {
               </BaseButton>
             </div>
 
-            <div class="ui-subtle-panel relative max-h-[360px] min-h-[180px] overflow-x-hidden overflow-y-auto rounded-lg p-1.5 text-sm sm:p-2">
-              <div v-if="!ranchLogs.length" class="py-8 text-center">
-                <div class="i-carbon-document-blank mx-auto mb-3 text-3xl text-gray-300" />
+            <div class="ui-subtle-panel relative max-h-[360px] overflow-x-hidden overflow-y-auto rounded-lg p-1.5 text-sm sm:p-2" :class="ranchLogs.length ? 'min-h-[180px]' : ''">
+              <div v-if="!ranchLogs.length" class="py-4 text-center">
+                <div class="i-carbon-document-blank mx-auto mb-2 text-2xl text-gray-300" />
                 <div class="text-sm text-gray-500 dark:text-gray-400">
                   暂无牧场日志
                 </div>
