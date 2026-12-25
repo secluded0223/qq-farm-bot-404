@@ -523,7 +523,7 @@ onUnmounted(() => {
           >
             <div :class="isFullscreen ? 'i-carbon-minimize' : 'i-carbon-maximize'" />
           </button>
-          <button class="sc-act" type="button" title="退出大屏（Esc）" @click="exitScreen">
+          <button class="sc-act" type="button" title="退出监控中心（Esc）" @click="exitScreen">
             <div class="i-carbon-close" />
           </button>
         </div>

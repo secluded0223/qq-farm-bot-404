@@ -30,7 +30,7 @@ export const menuRoutes: MenuItem[] = [
     // 运维大屏放在最前面：它是平台管理员进后台第一眼要看的东西。
     path: 'screen',
     name: 'screen',
-    label: '大屏',
+    label: '监控中心',
     icon: 'i-carbon-dashboard',
     component: () => import('@/views/SiteScreen.vue'),
     platformOnly: true,
