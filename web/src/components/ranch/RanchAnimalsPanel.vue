@@ -30,19 +30,6 @@ const cleanBreakdown = computed(() => hazardSummaryText(ranches.value.flatMap(fa
 const harvestAll = computed(() => batchTargets(props.state, 'harvest'))
 const produceAll = computed(() => batchTargets(props.state, 'produce'))
 
-/** 顶部按窝/棚汇总，方便一眼看出哪类栏舍还空着。 */
-const penSummary = computed(() => [
-  { housing: '窝', type: 6 },
-  { housing: '棚', type: 7 },
-].map(({ housing, type }) => {
-  const pens = ranches.value.filter(facility => Number(facility.moduleType) === type)
-  return {
-    housing,
-    count: pens.length,
-    free: pens.reduce((sum, facility) => sum + Math.max(0, (facility.ranch?.capacity ?? 0) - (facility.ranch?.count ?? 0)), 0),
-  }
-}).filter(row => row.count > 0))
-
 /**
  * 生产确认（TriggerProduce）与货架上架是两个时点：服务端下发 deliveringUntilMs，到期后才真正上架。
  * 到点自动刷新一次，免得用户盯着「催产成功」却看不到新货。
@@ -130,15 +117,8 @@ const grassBlockedCount = computed(() => ranches.value
       当前没有已建造的窝或棚，请在设施分区建造或升级栏舍。
     </div>
 
-    <div v-if="state" class="flex flex-wrap items-center gap-2">
-      <span
-        v-for="row in penSummary"
-        :key="row.housing"
-        class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300"
-      >
-        {{ row.housing }} {{ row.count }} 座 · 空位 {{ row.free }}
-      </span>
-      <span v-if="grassBlockedCount" class="rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+    <div v-if="state && grassBlockedCount" class="flex flex-wrap items-center gap-2">
+      <span class="rounded-lg bg-amber-50 px-3 py-1.5 text-xs text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
         {{ grassBlockedCount }} 只因缺草受阻
       </span>
     </div>
