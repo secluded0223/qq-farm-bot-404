@@ -53,7 +53,7 @@ test('牧场视图白名单包含概览与礼包商城，且两者各有独立�
         assert.ok(line.includes(`'${view}'`), `视图白名单缺少 ${view}`);
 
     assert.match(state, /if \(view === 'overview'\) \{[\s\S]{0,300}state\.career = /, '概览视图没有下发生涯段');
-    assert.match(state, /if \(view === 'mall'\) state\.mall = /, '礼包商城视图没有下发 mall 段');
+    assert.match(state, /if \(view === 'mall'\) \{[\s\S]{0,200}state\.mall = /, '礼包商城视图没有下发 mall 段');
 });
 
 /**
@@ -93,4 +93,12 @@ test('牧场商店合并目录把牧草排最前，并保留旧 shopId=6 单店�
     assert.match(state, /async function catalogAll\(raw: any\): Promise<any> \{[\s\S]{0,300}await catalog\(raw, 6\)[\s\S]{0,120}await catalog\(raw, 5\)/);
     assert.match(state, /shopId: 6 \}\)[\s\S]{0,160}shopId: 5 \}/);
     assert.match(state, /if \(view === 'shop'\) state\.shop = Number\(shopId\) === 6 \? await catalog\(raw, 6\) : await catalogAll\(raw\)/);
+});
+
+/** 礼包商城已合并为一页：礼包（slot 6）在前、特惠（slot 7）在后，商品自带 slotType，旧 shopId 单槽位读取仍保留。 */
+test('礼包商城合并目录把礼包排在前、特惠排在后，并保留旧 shopId 单槽位读取', () => {
+    assert.match(state, /async function mallCatalogAll\(raw: any\): Promise<any> \{[\s\S]{0,300}ranchMallCatalog\(raw, 6\)[\s\S]{0,160}ranchMallCatalog\(raw, 7\)/);
+    assert.match(state, /slotType: 6 \}\)[\s\S]{0,160}slotType: 7 \}/);
+    assert.match(state, /goods\.push\(\{ id: quantity\(good\.goods_id\), slotType,/);
+    assert.match(state, /slot === 6 \|\| slot === 7 \? await ranchMallCatalog\(raw, slot\) : await mallCatalogAll\(raw\)/);
 });

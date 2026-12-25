@@ -324,7 +324,7 @@ async function ranchMallCatalog(raw: any, slotType = 6, cansOnly = false): Promi
         const free = good.is_free && BigInt(price.count) === 0n;
         const remaining = good.purchase_limit?.limit_type ? Math.max(0, Number(good.purchase_limit.limit_count) - Number(good.purchase_limit.bought_count)) : null;
         const rewards = good.reward_items.map(itemDto);
-        goods.push({ id: quantity(good.goods_id), name: good.name, reward: rewards[0], rewards, free,
+        goods.push({ id: quantity(good.goods_id), slotType, name: good.name, reward: rewards[0], rewards, free,
             price: { ...price, balance: free ? null : (await resourceBalance(raw, price.id)).total },
             remaining, maxCount: 999,
             available: !good.is_owned && !good.ad_only && !(good.share?.share_only && good.share.share_status !== 2)
@@ -337,6 +337,22 @@ async function ranchMallCatalog(raw: any, slotType = 6, cansOnly = false): Promi
 /** 罐头商城是礼包商城去掉沙漏后的子集，判据只有 cansOnly 一个开关。 */
 function canCatalog(raw: any, slotType = 6): Promise<any> {
     return ranchMallCatalog(raw, slotType, true);
+}
+
+/**
+ * 礼包商城合并目录：礼包（slot 6）排在特惠（slot 7）前面，每条商品带上自己的 slotType 供下单用。
+ * 前端已合并成一页，不再分「礼包商城 / 特惠商城」两个页签。
+ */
+async function mallCatalogAll(raw: any): Promise<any> {
+    const gift = await ranchMallCatalog(raw, 6);
+    const promo = await ranchMallCatalog(raw, 7);
+    return {
+        slotType: 6,
+        goods: [
+            ...gift.goods.map((good: any) => ({ ...good, slotType: 6 })),
+            ...promo.goods.map((good: any) => ({ ...good, slotType: 7 })),
+        ],
+    };
 }
 
 /**
@@ -382,7 +398,11 @@ async function getState(view = 'animals', shopId?: number, hostGid?: string): Pr
         if (view === 'shop') state.shop = Number(shopId) === 6 ? await catalog(raw, 6) : await catalogAll(raw);
         if (view === 'market') state.market = await market(raw);
         if (view === 'cans') state.canShop = await canCatalog(raw, Number(shopId ?? 6));
-        if (view === 'mall') state.mall = await ranchMallCatalog(raw, Number(shopId ?? 6));
+        // 默认返回礼包+特惠合并目录；旧调用显式带 shopId=6/7 时仍只读对应槽位。
+        if (view === 'mall') {
+            const slot = Number(shopId);
+            state.mall = slot === 6 || slot === 7 ? await ranchMallCatalog(raw, slot) : await mallCatalogAll(raw);
+        }
         if (view === 'tasks') {
             state.tasks = taskList(await rpc('tasks', { global_scene_id: 2 }));
             // 每日首次分享状态随任务和活动页面返回。
@@ -430,4 +450,4 @@ async function resourceBalances(keys: string[]): Promise<any[]> {
     });
 }
 
-module.exports = { getState, loadBag, loadRaw, isPendingShed, isPendingLab, shedAwaitingActivation, facilityAwaitingActivation, snapshot, balance, bagItems, inventory, salePrices, taskList, catalog, market, readMarketRotation, canCatalog, ranchMallCatalog, canLockRanchItem, ranchCareer, resourceBalance, isRanchResource, resourceBalances, animalDto };
+module.exports = { getState, loadBag, loadRaw, isPendingShed, isPendingLab, shedAwaitingActivation, facilityAwaitingActivation, snapshot, balance, bagItems, inventory, salePrices, taskList, catalog, market, readMarketRotation, canCatalog, ranchMallCatalog, mallCatalogAll, canLockRanchItem, ranchCareer, resourceBalance, isRanchResource, resourceBalances, animalDto };

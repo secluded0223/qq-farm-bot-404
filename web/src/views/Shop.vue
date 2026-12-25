@@ -83,19 +83,7 @@ const sortedSeeds = computed(() => {
  */
 const RANCH_SHOP_VIEWS = (['shop', 'mall', 'market'] as const).map(value => ({ value, label: RANCH_VIEW_LABELS[value] }))
 const ranchView = ref<RanchView>('shop')
-const ranchCansSlot = ref<number | null>(null)
-
-const ranchParams = computed(() => {
-  // 牧场商店已合并为一页（后端默认返回牧草+幼崽），不再按 shopId 切店。
-  // 礼包商城后端按 shopId 选 slot_type（6 礼包 / 7 特惠）。
-  if (ranchView.value === 'mall' && ranchCansSlot.value !== null)
-    return { shopId: ranchCansSlot.value }
-  return {}
-})
-
-function onRanchCansSlot(slotType: number) {
-  ranchCansSlot.value = slotType
-}
+// 牧场商店（牧草+幼崽）与礼包商城（礼包+特惠）都已合并为一页，无需按 shopId 切子页。
 
 const showConfirm = ref(false)
 const confirmTitle = ref('确认购买')
@@ -562,7 +550,6 @@ onMounted(() => {
     <RanchSceneHost
       v-else
       :view="ranchView"
-      :params="ranchParams"
       title="牧场商店"
       icon="i-carbon-store"
       :hide-header="true"
@@ -586,7 +573,7 @@ onMounted(() => {
 
       <template #default="{ state, onRequest, activeView }">
         <RanchShopPanel v-if="activeView === 'shop'" :state="state" @request="onRequest" />
-        <RanchCansPanel v-else-if="activeView === 'mall'" :state="state" @request="onRequest" @slot-type="onRanchCansSlot" />
+        <RanchCansPanel v-else-if="activeView === 'mall'" :state="state" @request="onRequest" />
         <RanchMarketPanel v-else-if="activeView === 'market'" :state="state" @request="onRequest" />
       </template>
     </RanchSceneHost>

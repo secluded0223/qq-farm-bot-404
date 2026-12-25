@@ -750,8 +750,9 @@ function mapShopGood(raw: any, shopId: number) {
   }
 }
 
-function mapCanGood(raw: any, slotType: number) {
+function mapCanGood(raw: any, fallbackSlotType: number) {
   const good = raw || {}
+  const slotType = number(good.slotType, fallbackSlotType) || fallbackSlotType
   return {
     id: text(good.id),
     slotType,

@@ -397,9 +397,28 @@ test('商城及市场复用156px共享卡片，数量只在原报价弹窗内', 
   }
   const cans = readFileSync(new URL('../src/components/ranch/RanchCansPanel.vue', import.meta.url), 'utf8')
   assert.match(cans, /v-for="\(reward, index\) in good\.rewards"/)
-  assert.match(cans, /\{ value: 6, label: '礼包商城' \}/)
-  assert.match(cans, /\{ value: 7, label: '特惠商城' \}/)
   assert.doesNotMatch(cans, /罐头商城 [67]/)
+  assert.doesNotMatch(cans, /SLOT_TABS|class="segmented"|emit\('slotType'/)
+})
+
+test('礼包商城合并礼包与特惠为一页，礼包在前特惠在后并各自带上 slotType', () => {
+  const reward = { id: '7003', name: '普通罐头', count: '2', image: '' }
+  const base = { free: false, price: { id: 1007, count: '3', balance: '99' }, maxCount: 999, remaining: 5, available: true }
+  const state = ranchUtils.mapRanchState({
+    mall: {
+      slotType: 6,
+      goods: [
+        { ...base, id: '61', slotType: 6, name: '礼包罐头', rewards: [reward] },
+        { ...base, id: '71', slotType: 7, name: '特惠罐头', rewards: [reward] },
+      ],
+    },
+  })
+  const p = setupPanel('RanchCansPanel', { state })
+  assert.deepEqual(p.api.goods.value.map(g => [g.id, g.slotType]), [['61', 6], ['71', 7]])
+  p.api.requestBuy(p.api.goods.value[1])
+  assert.deepEqual(p.events[0][1].input, { goodsId: '71', count: 1, slotType: 7 })
+  p.api.requestBuy(p.api.goods.value[0])
+  assert.deepEqual(p.events[1][1].input, { goodsId: '61', count: 1, slotType: 6 })
 })
 
 test('牧场商店合并为单页，牧草商品排在幼崽前面', () => {

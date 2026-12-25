@@ -7,26 +7,16 @@ import { affordability, formatQuantity, itemLine } from '@/utils/ranch'
 import { purchaseMaxCount } from '@/utils/ranch-purchase'
 
 /**
- * 牧场礼包商城（合并原「罐头商城」入口）：后端是同一个协议分页（state.ts: ranchMallCatalog），
- * 礼包商城不过滤沙漏（1006），罐头与沙漏都在同一个列表里，统一走 buyMall。
+ * 牧场礼包商城（合并原「罐头商城」入口，并合并「礼包 / 特惠」两个槽位）：
+ * 后端 state.ts: mallCatalogAll 已按 slot 6（礼包）在前、slot 7（特惠）在后合并成一页，
+ * 每件商品自带 slotType，购买统一走 buyMall。
  */
 const props = defineProps<{ state: RanchState | null }>()
 
 const emit = defineEmits<{
   request: [payload: RanchRequest]
-  slotType: [slotType: number]
 }>()
 
-/**
- * 服务端只允许 slot_type 6 / 7，且没有下发分页名称；
- * 沿用游戏里「礼包 / 特惠」的说法。
- */
-const SLOT_TABS = [
-  { value: 6, label: '礼包商城' },
-  { value: 7, label: '特惠商城' },
-]
-
-const slotType = computed(() => props.state?.mall?.slotType ?? 6)
 const goods = computed(() => props.state?.mall?.goods || [])
 
 type CanGood = NonNullable<RanchState['canShop']>['goods'][number]
@@ -83,31 +73,19 @@ function requestBuy(good: CanGood) {
 
     <template v-else>
       <div class="flex flex-wrap items-center gap-2">
-        <div class="segmented">
-          <button
-            v-for="tab in SLOT_TABS"
-            :key="tab.value"
-            class="segmented-item"
-            :class="{ 'is-active': slotType === tab.value }"
-            :aria-pressed="slotType === tab.value"
-            @click="emit('slotType', tab.value)"
-          >
-            {{ tab.label }}
-          </button>
-        </div>
         <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
           共 {{ goods.length }} 件可购商品
         </span>
       </div>
 
       <div v-if="!goods.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">
-        该分页暂无可购买的商品。
+        暂无可购买的商品。
       </div>
 
       <div class="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3">
         <GoodsCardShell
           v-for="good in goods"
-          :key="good.id"
+          :key="`${good.slotType}-${good.id}`"
           :item-id="good.id"
           :name="good.name"
           :image="good.rewards[0]?.image"
