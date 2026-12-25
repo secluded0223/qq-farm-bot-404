@@ -230,6 +230,7 @@ defineExpose({ refresh, switchView })
       <div v-if="$slots.tabs" :class="hideHeader ? '' : 'mt-4'">
         <slot
           name="tabs"
+          :state="state"
           :active-view="activeView"
           :loading="loading"
           :disabled="!currentAccountId"

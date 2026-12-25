@@ -5,6 +5,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/api'
 import ConfirmModal from '@/components/ConfirmModal.vue'
+import RanchAccountHeader from '@/components/ranch/RanchAccountHeader.vue'
 import RanchCansPanel from '@/components/ranch/RanchCansPanel.vue'
 import RanchMarketPanel from '@/components/ranch/RanchMarketPanel.vue'
 import RanchSceneHost from '@/components/ranch/RanchSceneHost.vue'
@@ -572,15 +573,12 @@ onMounted(() => {
       icon="i-carbon-store"
       :hide-header="true"
     >
-      <template #tabs="{ loading, disabled, refresh }">
+      <template #tabs="{ state, loading, disabled, refresh }">
         <div class="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <ShopAccountHeader
+          <RanchAccountHeader
             :account-name="currentAccount?.name"
-            :level="currentLevel"
-            :gold="headerGold"
-            :coupon="headerCoupon"
-            :diamond="headerDiamond"
-            :gold-bean="headerGoldBean"
+            :level="state?.level ?? 0"
+            :resources="state?.resources || []"
           />
           <ShopTabToolbar
             v-model:tab="ranchView"
