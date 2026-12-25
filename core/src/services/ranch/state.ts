@@ -239,6 +239,22 @@ async function catalog(raw: any, shopId: number): Promise<any> {
 }
 
 /**
+ * 牧场商店合并目录：牧草（shop 6）排在幼崽（shop 5）前面，每条商品带上自己的 shopId 供下单用。
+ * 前端已合并成一页，不再分「幼崽商店 / 牧草商店」两个页签。
+ */
+async function catalogAll(raw: any): Promise<any> {
+    const grass = await catalog(raw, 6);
+    const cub = await catalog(raw, 5);
+    return {
+        shopId: 5,
+        goods: [
+            ...grass.goods.map((good: any) => ({ ...good, shopId: 6 })),
+            ...cub.goods.map((good: any) => ({ ...good, shopId: 5 })),
+        ],
+    };
+}
+
+/**
  * 读取仓鼠集市当前轮次状态。
  *
  * RotationShopNotify 只推「集市开张/刷新」，不带完整场次信息，所以收到通知后再用
@@ -362,7 +378,8 @@ async function getState(view = 'animals', shopId?: number, hostGid?: string): Pr
             state.career = await ranchCareer(getUserState().gid);
             if (state.career) latestCareerSnapshot = { career: state.career, at: Date.now() };
         }
-        if (view === 'shop') state.shop = await catalog(raw, Number(shopId ?? 5));
+        // 默认返回牧草+幼崽合并目录；旧调用显式带 shopId=6 时仍只读牧草商店。
+        if (view === 'shop') state.shop = Number(shopId) === 6 ? await catalog(raw, 6) : await catalogAll(raw);
         if (view === 'market') state.market = await market(raw);
         if (view === 'cans') state.canShop = await canCatalog(raw, Number(shopId ?? 6));
         if (view === 'mall') state.mall = await ranchMallCatalog(raw, Number(shopId ?? 6));

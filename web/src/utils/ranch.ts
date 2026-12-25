@@ -737,7 +737,8 @@ function mapShopGood(raw: any, shopId: number) {
   const price = good.price || {}
   return {
     id: text(good.id),
-    shopId,
+    // 合并目录里每条商品自带来源商店（6=牧草、5=幼崽）；旧数据没有时沿用父级 shopId。
+    shopId: number(good.shopId, shopId) || shopId,
     reward: toItem(good.reward),
     price: toItem({ ...price, count: price.count }),
     balance: price.balance === null || price.balance === undefined ? null : text(price.balance),

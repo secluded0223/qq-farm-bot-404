@@ -11,18 +11,15 @@ const props = withDefaults(defineProps<{ state: RanchState | null, ascending?: b
 
 const emit = defineEmits<{
   request: [payload: RanchRequest]
-  shopId: [shopId: number]
 }>()
 
-/** shopId 5=幼崽商店、6=牧草商店，与后台自动补栏/补草用的是同两个店（automation.ts:117、133）。 */
-const SHOP_TABS = [
-  { value: 5, label: '幼崽商店' },
-  { value: 6, label: '牧草商店' },
-]
-
-const shopId = computed(() => props.state?.shop?.shopId ?? 5)
+/**
+ * 一个列表展示两家店：后台 shopId 5=幼崽商店、6=牧草商店（automation.ts:117、133）。
+ * 牧草固定排最前，其后是幼崽；每条商品自带 shopId，下单时按来源商店提交。
+ */
 const goods = computed(() => {
-  return [...(props.state?.shop?.goods || [])].sort((a, b) => {
+  const all = props.state?.shop?.goods || []
+  const sortByLevel = (list: typeof all) => [...list].sort((a, b) => {
     if (a.requiredLevel === null && b.requiredLevel === null)
       return 0
     if (a.requiredLevel === null)
@@ -31,6 +28,9 @@ const goods = computed(() => {
       return -1
     return props.ascending ? a.requiredLevel - b.requiredLevel : b.requiredLevel - a.requiredLevel
   })
+  const grass = all.filter(good => good.shopId === 6)
+  const cub = all.filter(good => good.shopId !== 6)
+  return [...sortByLevel(grass), ...sortByLevel(cub)]
 })
 
 function maxCount(good: any) {
@@ -97,18 +97,6 @@ function requestBuy(good: any) {
 
     <template v-else>
       <div class="flex flex-wrap items-center gap-2">
-        <div class="segmented">
-          <button
-            v-for="tab in SHOP_TABS"
-            :key="tab.value"
-            class="segmented-item"
-            :class="{ 'is-active': shopId === tab.value }"
-            :aria-pressed="shopId === tab.value"
-            @click="emit('shopId', tab.value)"
-          >
-            {{ tab.label }}
-          </button>
-        </div>
         <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
           共 {{ goods.length }} 件商品
         </span>

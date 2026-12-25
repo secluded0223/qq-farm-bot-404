@@ -402,6 +402,28 @@ test('商城及市场复用156px共享卡片，数量只在原报价弹窗内', 
   assert.doesNotMatch(cans, /罐头商城 [67]/)
 })
 
+test('牧场商店合并为单页，牧草商品排在幼崽前面', () => {
+  const state = ranchUtils.mapRanchState({
+    shop: {
+      shopId: 5,
+      goods: [
+        { id: '11', shopId: 5, reward: { id: '101', name: '鸡', count: '1' }, price: { id: 1007, count: '100', balance: '1000' }, available: true, maxCount: 1, remaining: null, requiredLevel: 5 },
+        { id: '12', shopId: 6, reward: { id: '7001', name: '牧草', count: '10' }, price: { id: 1007, count: '20', balance: '1000' }, available: true, maxCount: 10, remaining: null, requiredLevel: 10 },
+        { id: '13', shopId: 5, reward: { id: '102', name: '鸭', count: '1' }, price: { id: 1007, count: '200', balance: '1000' }, available: true, maxCount: 1, remaining: null, requiredLevel: 2 },
+      ],
+    },
+  })
+  assert.deepEqual(state.shop.goods.map(g => g.shopId), [5, 6, 5])
+  const p = setupPanel('RanchShopPanel', { state, ascending: true })
+  assert.deepEqual(p.api.goods.value.map(g => g.id), ['12', '13', '11'])
+  p.api.requestBuy(p.api.goods.value[0])
+  assert.equal(p.events[0][1].input.shopId, 6)
+  p.api.requestBuy(p.api.goods.value[1])
+  assert.equal(p.events[1][1].input.shopId, 5)
+  assert.doesNotMatch(p.source, /SHOP_TABS|label: '牧草商店'|label: '幼崽商店'|class="segmented"/)
+  assert.doesNotMatch(p.source, /emit\('shopId'/)
+})
+
 test('礼包商城合并为单一入口，不再保留重复的罐头商城页签', () => {
   const shop = readFileSync(new URL('../src/views/Shop.vue', import.meta.url), 'utf8')
   assert.match(shop, /const RANCH_SHOP_VIEWS = \(\['shop', 'mall', 'market'\] as const\)/)

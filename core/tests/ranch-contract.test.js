@@ -87,3 +87,10 @@ test('罐头使用时机按桶类型分别下发给喂养', () => {
     // 快收获时机要参与唤醒，否则巡查按原定收获时间跑，等到点已经错过窗口。
     assert.match(automation, /harvestAt - RANCH_NEAR_HARVEST_MS/);
 });
+
+/** 牧场商店已合并为一页：默认返回牧草（shop 6）在前、幼崽（shop 5）在后，商品自带来源 shopId。 */
+test('牧场商店合并目录把牧草排最前，并保留旧 shopId=6 单店读取', () => {
+    assert.match(state, /async function catalogAll\(raw: any\): Promise<any> \{[\s\S]{0,300}await catalog\(raw, 6\)[\s\S]{0,120}await catalog\(raw, 5\)/);
+    assert.match(state, /shopId: 6 \}\)[\s\S]{0,160}shopId: 5 \}/);
+    assert.match(state, /if \(view === 'shop'\) state\.shop = Number\(shopId\) === 6 \? await catalog\(raw, 6\) : await catalogAll\(raw\)/);
+});
