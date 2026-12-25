@@ -326,7 +326,7 @@ function giantText(animal: any) {
             </div>
           </div>
 
-          <div class="grid grid-cols-1 gap-3 2xl:grid-cols-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div class="grid grid-cols-1 gap-3 2xl:grid-cols-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
             <button
               v-for="entry in shinyAnimals"
               :key="entry.id"
@@ -368,7 +368,7 @@ function giantText(animal: any) {
         <div v-if="!giantEntries.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-8 text-center text-sm text-gray-500 dark:border-gray-700">
           服务端未下发巨大化产物条目。
         </div>
-        <div class="grid grid-cols-1 gap-3 2xl:grid-cols-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div class="grid grid-cols-1 gap-3 2xl:grid-cols-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
           <div
             v-for="entry in giantEntries"
             :key="entry.id"
@@ -404,7 +404,7 @@ function giantText(animal: any) {
         <div v-if="!mutations.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-8 text-center text-sm text-gray-500 dark:border-gray-700">
           暂无变异规则配置。
         </div>
-        <div class="grid grid-cols-1 gap-3 2xl:grid-cols-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div class="grid grid-cols-1 gap-3 2xl:grid-cols-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
           <div
             v-for="row in mutations"
             :key="row.type"
@@ -429,7 +429,7 @@ function giantText(animal: any) {
         <div v-if="!animals.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-8 text-center text-sm text-gray-500 dark:border-gray-700">
           图鉴列表为空。
         </div>
-        <div class="grid grid-cols-1 gap-3 2xl:grid-cols-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div class="grid grid-cols-1 gap-3 2xl:grid-cols-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
           <div
             v-for="animal in animals"
             :key="animal.id"

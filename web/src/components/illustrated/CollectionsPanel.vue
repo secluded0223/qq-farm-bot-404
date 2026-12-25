@@ -288,7 +288,7 @@ onMounted(() => {
           <span class="shrink-0 text-xs text-gray-400">{{ seriesOpen(series.id) ? '收起' : '展开' }}</span>
         </button>
 
-        <div v-if="seriesOpen(series.id)" class="grid grid-cols-2 mt-3 gap-3 2xl:grid-cols-6 lg:grid-cols-4 sm:grid-cols-3 xl:grid-cols-5">
+        <div v-if="seriesOpen(series.id)" class="grid grid-cols-2 mt-3 gap-3 2xl:grid-cols-7 lg:grid-cols-4 sm:grid-cols-3 xl:grid-cols-6">
           <CollectionItemCard
             v-for="item in series.items"
             :key="item.id"

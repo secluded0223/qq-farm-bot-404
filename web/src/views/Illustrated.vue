@@ -369,7 +369,7 @@ onMounted(() => {
               {{ group.unlocked }}/{{ group.total }} 已收录
             </span>
           </header>
-          <div class="grid grid-cols-2 gap-3 2xl:grid-cols-6 lg:grid-cols-4 sm:grid-cols-3 xl:grid-cols-5">
+          <div class="grid grid-cols-2 gap-3 2xl:grid-cols-7 lg:grid-cols-4 sm:grid-cols-3 xl:grid-cols-6">
             <IllustratedItemCard
               v-for="item in group.items"
               :key="item.seedId"
