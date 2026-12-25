@@ -174,10 +174,12 @@ interface SceneMeta {
 const FARM_LABELS: Record<FarmOpType, string> = { buy_seed: '买种子', plant: '种植', fertilize: '施肥', harvest: '收获', sell: '出售' };
 // 牧场动作的通用短名：汇总与筛选按动作归类，「购买火鸡 ×1」「升级窝室3级」这类具体内容只出现在明细里
 const RANCH_LABELS: Record<string, string> = {
-    buy: '购买', place: '放养', addGrass: '补充牧草', useCan: '添加罐头', feed: '喂养', produce: '生产',
-    harvest: '收获', sell: '出售', clean: '清理', activateShed: '解锁棚', upgrade: '升级', speedUpUpgrade: '加速升级',
+    buy: '购买', place: '放养', addGrass: '补充牧草', useCan: '添加罐头', useItem: '使用道具', feed: '喂养', produce: '生产',
+    harvest: '收获', sell: '出售', clean: '清理', activateShed: '解锁棚', activateFacility: '解锁培育所', upgrade: '升级', speedUpUpgrade: '加速升级',
     completeUpgrade: '完成升级', claimTasks: '任务', reportEntry: '引导', exchange: '兑换', claimIllustrated: '图鉴',
     claimDailyShare: '分享礼包', claimDailyBenefit: '每日福利', buyCan: '购买罐头', buyMall: '商城购买', release: '放生',
+    research: '培育', placeDecor: '放置装扮', recallDecor: '收回装扮', claimDecorReward: '装扮礼包', setItemLock: '锁定道具',
+    steal: '偷取', stroke: '抚摸', putMosquito: '放蚊子', cleanFriend: '帮清理', produceFriend: '帮生产',
 };
 const RANCH_EXP_ID = 1102;
 const RANCH_CURRENCY_ID = 1007;
