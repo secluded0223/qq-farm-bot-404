@@ -77,11 +77,11 @@ const sortedSeeds = computed(() => {
 })
 
 /**
- * 商城同样分属两个场景：农场商城走 /api/shop/*，牧场的商店、罐头商城和交易市场挂在
- * game_scene_id=2 的牧场快照上，购买还要经过 quote → execute。场景由顶部栏全局切换，
+ * 商城同样分属两个场景：农场商城走 /api/shop/*，牧场的商店、礼包商城（含罐头与沙漏）和交易市场
+ * 挂在 game_scene_id=2 的牧场快照上，购买还要经过 quote → execute。场景由顶部栏全局切换，
  * 两套请求与限购校验都由各自的 store 负责，不互相兜底。
  */
-const RANCH_SHOP_VIEWS = (['shop', 'cans', 'mall', 'market'] as const).map(value => ({ value, label: RANCH_VIEW_LABELS[value] }))
+const RANCH_SHOP_VIEWS = (['shop', 'mall', 'market'] as const).map(value => ({ value, label: RANCH_VIEW_LABELS[value] }))
 const ranchView = ref<RanchView>('shop')
 const ranchShopId = ref<number | null>(null)
 const ranchCansSlot = ref<number | null>(null)
@@ -89,8 +89,8 @@ const ranchCansSlot = ref<number | null>(null)
 const ranchParams = computed(() => {
   if (ranchView.value === 'shop' && ranchShopId.value !== null)
     return { shopId: ranchShopId.value }
-  // 罐头商城与礼包商城后端是同一协议分页，都用 shopId 选 slot_type。
-  if ((ranchView.value === 'cans' || ranchView.value === 'mall') && ranchCansSlot.value !== null)
+  // 礼包商城后端按 shopId 选 slot_type（6 礼包 / 7 特惠）。
+  if (ranchView.value === 'mall' && ranchCansSlot.value !== null)
     return { shopId: ranchCansSlot.value }
   return {}
 })
@@ -595,8 +595,7 @@ onMounted(() => {
 
       <template #default="{ state, onRequest, activeView }">
         <RanchShopPanel v-if="activeView === 'shop'" :state="state" :ascending="ascending" @request="onRequest" @shop-id="onRanchShopId" />
-        <RanchCansPanel v-else-if="activeView === 'cans'" :state="state" @request="onRequest" @slot-type="onRanchCansSlot" />
-        <RanchCansPanel v-else-if="activeView === 'mall'" catalog="mall" :state="state" @request="onRequest" @slot-type="onRanchCansSlot" />
+        <RanchCansPanel v-else-if="activeView === 'mall'" :state="state" @request="onRequest" @slot-type="onRanchCansSlot" />
         <RanchMarketPanel v-else-if="activeView === 'market'" :state="state" @request="onRequest" />
       </template>
     </RanchSceneHost>

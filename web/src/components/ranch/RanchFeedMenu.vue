@@ -112,7 +112,7 @@ const feedHint = computed(() => {
     return '当前没有可喂养的动物'
   }
   if (bucketEmpty.value)
-    return `${bucketLabel.value}罐头桶为空，请先在罐头商城购买并在背包里加入罐头桶`
+    return `${bucketLabel.value}罐头桶为空，请先在礼包商城购买并在背包里加入罐头桶`
   return ''
 })
 

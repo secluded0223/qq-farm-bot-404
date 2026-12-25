@@ -181,7 +181,9 @@ test('栏舍异常物按蚊子/便便汇总，未知类型有明确兜底文案�
 })
 
 test('RANCH_VIEWS、动作表与必填分支表一一对应，页面无法拼出后端不认识的动作', () => {
-  assert.equal(RANCH_VIEWS.length, 14)
+  // 罐头商城已并入礼包商城：保留 13 个分区，不再有单独的 cans。
+  assert.equal(RANCH_VIEWS.length, 13)
+  assert.ok(!RANCH_VIEWS.includes('cans'))
   const actions = [...RANCH_ACTIONS, 'acknowledge']
   assert.deepEqual([...actions].sort(), Object.keys(RANCH_ACTION_FIELDS).sort())
   assert.deepEqual([...actions].sort(), Object.keys(RANCH_ACTION_REQUIRED).sort())

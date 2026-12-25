@@ -7,13 +7,10 @@ import { affordability, formatQuantity, itemLine } from '@/utils/ranch'
 import { purchaseMaxCount } from '@/utils/ranch-purchase'
 
 /**
- * 罐头商城与礼包商城在后端是同一个协议分页（state.ts: ranchMallCatalog），
- * 差别只有两点：礼包商城额外放行沙漏（1006），购买动作分别是 buyCan / buyMall。
- * 所以这里用一份组件按 catalog 切换，避免两套几乎一样的列表各改一遍。
+ * 牧场礼包商城（合并原「罐头商城」入口）：后端是同一个协议分页（state.ts: ranchMallCatalog），
+ * 礼包商城不过滤沙漏（1006），罐头与沙漏都在同一个列表里，统一走 buyMall。
  */
-const props = withDefaults(defineProps<{ state: RanchState | null, catalog?: 'cans' | 'mall' }>(), {
-  catalog: 'cans',
-})
+const props = defineProps<{ state: RanchState | null }>()
 
 const emit = defineEmits<{
   request: [payload: RanchRequest]
@@ -21,17 +18,16 @@ const emit = defineEmits<{
 }>()
 
 /**
- * 服务端只允许 slot_type 6 / 7，且没有下发分页名称。
- * 罐头商城按编号展示；礼包商城沿用游戏里「礼包 / 特惠」的说法。
+ * 服务端只允许 slot_type 6 / 7，且没有下发分页名称；
+ * 沿用游戏里「礼包 / 特惠」的说法。
  */
-const SLOT_TABS = computed(() => props.catalog === 'mall'
-  ? [{ value: 6, label: '礼包商城' }, { value: 7, label: '特惠商城' }]
-  : [{ value: 6, label: '罐头商城 6' }, { value: 7, label: '罐头商城 7' }])
+const SLOT_TABS = [
+  { value: 6, label: '礼包商城' },
+  { value: 7, label: '特惠商城' },
+]
 
-const isMall = computed(() => props.catalog === 'mall')
-
-const slotType = computed(() => (isMall.value ? props.state?.mall?.slotType : props.state?.canShop?.slotType) ?? 6)
-const goods = computed(() => (isMall.value ? props.state?.mall?.goods : props.state?.canShop?.goods) || [])
+const slotType = computed(() => props.state?.mall?.slotType ?? 6)
+const goods = computed(() => props.state?.mall?.goods || [])
 
 type CanGood = NonNullable<RanchState['canShop']>['goods'][number]
 
@@ -71,21 +67,18 @@ function requestBuy(good: CanGood) {
   if (!canBuy(good))
     return
   emit('request', {
-    action: isMall.value ? 'buyMall' : 'buyCan',
+    action: 'buyMall',
     input: { goodsId: good.id, count: 1, slotType: good.slotType },
     title: `${good.free ? '领取' : '购买'}${good.name}`,
     purchase: purchaseOf(good),
-    note: isMall.value
-      ? undefined
-      : '罐头买完只是进背包，仍需在背包里「加入罐头桶」才会换算成加速时长。',
   })
 }
 </script>
 
 <template>
   <div class="space-y-3">
-    <div v-if="isMall ? !state?.mall : !state?.canShop" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">
-      {{ isMall ? '礼包商城' : '罐头商城' }}数据未下发，请点击刷新或在上方切回该分页重新读取。
+    <div v-if="!state?.mall" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">
+      礼包商城数据未下发，请点击刷新或在上方切回该分页重新读取。
     </div>
 
     <template v-else>
@@ -103,12 +96,12 @@ function requestBuy(good: CanGood) {
           </button>
         </div>
         <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-          共 {{ goods.length }} 件可购{{ isMall ? '商品' : '罐头' }}
+          共 {{ goods.length }} 件可购商品
         </span>
       </div>
 
       <div v-if="!goods.length" class="border border-gray-200 rounded-lg border-dashed px-6 py-10 text-center text-sm text-gray-500 dark:border-gray-700">
-        该分页暂无可购买的商品{{ isMall ? '' : '（只展示服务端确认的罐头奖励商品）' }}。
+        该分页暂无可购买的商品。
       </div>
 
       <div class="grid grid-cols-[repeat(auto-fill,minmax(156px,1fr))] gap-3">

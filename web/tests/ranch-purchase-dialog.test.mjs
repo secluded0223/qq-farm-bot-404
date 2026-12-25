@@ -300,43 +300,41 @@ test('免费商城无price及余额也能领取，保留目录动作、原始标
   const reward = { id: '7003', name: '普通罐头', count: '2', image: '' }
   const raw = { id: '9007199254740993', name: '免费礼包', free: true, available: true, maxCount: 999, remaining: 150, rewards: [reward, { ...reward, id: '1006', name: '沙漏' }] }
   const state = ranchUtils.mapRanchState({ canShop: { slotType: 7, goods: [raw] }, mall: { slotType: 6, goods: [raw] } })
-  for (const catalog of ['cans', 'mall']) {
-    const p = setupPanel('RanchCansPanel', { state, catalog })
-    const good = p.api.goods.value[0]
-    assert.equal(p.api.canBuy(good), true)
-    assert.equal(good.rewards.length, 2)
-    p.api.requestBuy(good)
-    const request = p.events[0][1]
-    assert.equal(request.action, catalog === 'mall' ? 'buyMall' : 'buyCan')
-    assert.deepEqual(request.input, { goodsId: raw.id, count: 1, slotType: catalog === 'mall' ? 6 : 7 })
-    assert.equal(purchaseUtils.purchaseMaxCount(request.purchase), 150)
-    assert.equal(purchaseUtils.purchaseMaxCount({ ...request.purchase, remaining: null }), 999)
-    const clock = fakeTimers()
-    const m = mount(request)
-    assert.equal(m.api.purchaseVerb.value, '领取')
-    assert.equal(m.api.totalCost.value, '0')
-    m.api.setQuantity(150)
-    m.calls[0].resolve()
-    await tick()
-    clock.advance(299)
-    assert.equal(m.calls.length, 1)
-    clock.advance(1)
-    assert.deepEqual(m.calls[1].input, { ...request.input, count: 150 })
-    m.calls[1].resolve()
-    await tick()
-    assert.equal(m.executions.length, 0)
-    await m.api.confirm()
-    assert.equal(m.executions.length, 1)
-    assert.equal(m.executions[0].handle.action, request.action)
-    m.dispose()
-    clock.restore()
-    for (const override of [{ available: false }, { remaining: 0 }])
-      assert.equal(p.api.canBuy({ ...good, ...override }), false)
-  }
+  const p = setupPanel('RanchCansPanel', { state })
+  const good = p.api.goods.value[0]
+  assert.equal(p.api.canBuy(good), true)
+  assert.equal(good.rewards.length, 2)
+  p.api.requestBuy(good)
+  const request = p.events[0][1]
+  assert.equal(request.action, 'buyMall')
+  assert.deepEqual(request.input, { goodsId: raw.id, count: 1, slotType: 6 })
+  assert.equal(purchaseUtils.purchaseMaxCount(request.purchase), 150)
+  assert.equal(purchaseUtils.purchaseMaxCount({ ...request.purchase, remaining: null }), 999)
+  const clock = fakeTimers()
+  const m = mount(request)
+  assert.equal(m.api.purchaseVerb.value, '领取')
+  assert.equal(m.api.totalCost.value, '0')
+  m.api.setQuantity(150)
+  m.calls[0].resolve()
+  await tick()
+  clock.advance(299)
+  assert.equal(m.calls.length, 1)
+  clock.advance(1)
+  assert.deepEqual(m.calls[1].input, { ...request.input, count: 150 })
+  m.calls[1].resolve()
+  await tick()
+  assert.equal(m.executions.length, 0)
+  await m.api.confirm()
+  assert.equal(m.executions.length, 1)
+  assert.equal(m.executions[0].handle.action, request.action)
+  m.dispose()
+  clock.restore()
+  for (const override of [{ available: false }, { remaining: 0 }])
+    assert.equal(p.api.canBuy({ ...good, ...override }), false)
 })
 
 test('商城付费未知或不足余额不请求，已用尽限购不可操作', () => {
-  const p = setupPanel('RanchCansPanel', { state: null, catalog: 'mall' })
+  const p = setupPanel('RanchCansPanel', { state: null })
   const good = { id: '7', name: '礼包', slotType: 6, free: false, price: { count: '3', name: '金币' }, balance: '8', maxCount: 999, remaining: 10, available: true }
   assert.equal(purchaseUtils.purchaseMaxCount(p.api.purchaseOf(good)), 2)
   for (const override of [{ balance: null }, { balance: '2' }, { remaining: 0 }, { available: false }]) {
@@ -398,7 +396,20 @@ test('商城及市场复用156px共享卡片，数量只在原报价弹窗内', 
     assert.doesNotMatch(source, /BaseInput|counts\[|RanchQuoteDialog/)
   }
   const cans = readFileSync(new URL('../src/components/ranch/RanchCansPanel.vue', import.meta.url), 'utf8')
-  assert.match(cans, /v-for="\(reward, index\) in good.rewards"/)
+  assert.match(cans, /v-for="\(reward, index\) in good\.rewards"/)
+  assert.match(cans, /\{ value: 6, label: '礼包商城' \}/)
+  assert.match(cans, /\{ value: 7, label: '特惠商城' \}/)
+  assert.doesNotMatch(cans, /罐头商城 [67]/)
+})
+
+test('礼包商城合并为单一入口，不再保留重复的罐头商城页签', () => {
+  const shop = readFileSync(new URL('../src/views/Shop.vue', import.meta.url), 'utf8')
+  assert.match(shop, /const RANCH_SHOP_VIEWS = \(\['shop', 'mall', 'market'\] as const\)/)
+  assert.doesNotMatch(shop, /activeView === 'cans'/)
+  assert.doesNotMatch(shop, /catalog="mall"/)
+  const panel = readFileSync(new URL('../src/components/ranch/RanchCansPanel.vue', import.meta.url), 'utf8')
+  assert.match(panel, /action: 'buyMall'/)
+  assert.doesNotMatch(panel, /catalog\?: 'cans' \| 'mall'/)
 })
 
 test('其他动作保留原输入，skipped不执行交易', async () => {
