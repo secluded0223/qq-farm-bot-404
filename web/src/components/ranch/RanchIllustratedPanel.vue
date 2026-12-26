@@ -21,8 +21,7 @@ const ranchStore = useRanchStore()
 const blacklistStore = useRanchBlacklistStore()
 const { blacklist, saving: blacklistSaving } = storeToRefs(blacklistStore)
 
-/** 动物黑名单管理视图开关：与图鉴页签并列，由顶部「动物黑名单」按钮切入。 */
-const showBlacklist = ref(false)
+/** 动物黑名单与图鉴页签同级，像农场作物黑名单一样用顶部页签来回切换。 */
 const blacklistError = ref('')
 const blacklistedSet = computed(() => new Set(blacklist.value.map(Number)))
 
@@ -136,7 +135,6 @@ onMounted(() => {
 
 watch(currentAccountId, () => {
   blacklistError.value = ''
-  showBlacklist.value = false
   void loadBlacklist()
 })
 
@@ -146,9 +144,10 @@ const TABS = [
   { value: 'shiny', label: '闪耀图鉴' },
   { value: 'reward', label: '图鉴奖励' },
   { value: 'mutation', label: '变异规则' },
+  { value: 'blacklist', label: '动物黑名单' },
 ] as const
 
-const tab = ref<'animals' | 'giant' | 'shiny' | 'reward' | 'mutation'>('animals')
+const tab = ref<'animals' | 'giant' | 'shiny' | 'reward' | 'mutation' | 'blacklist'>('animals')
 
 const book = computed(() => props.state?.book ?? null)
 const animals = computed(() => book.value?.animals || [])
@@ -288,45 +287,38 @@ function giantText(animal: any) {
 
     <template v-else>
       <div class="flex flex-wrap items-center gap-2">
-        <template v-if="!showBlacklist">
-          <div class="segmented">
-            <button
-              v-for="row in TABS"
-              :key="row.value"
-              class="segmented-item"
-              :class="{ 'is-active': tab === row.value }"
-              :aria-pressed="tab === row.value"
-              @click="tab = row.value"
-            >
-              {{ row.label }}
-            </button>
-          </div>
-          <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-            <template v-if="tab === 'giant'">已收录 {{ giantUnlockedCount }} / {{ giantEntries.length }} 种巨大化</template>
-            <template v-else-if="tab === 'shiny'">已点亮 {{ shinyUnlockedCount }} / {{ shinyAnimals.length }} 种闪耀动物</template>
-            <template v-else>已收录 {{ unlockedCount }} / {{ animals.length }} 种</template>
-          </span>
-          <BaseButton
-            v-if="tab === 'giant'"
-            variant="outline"
-            size="sm"
-            :loading="clearing"
-            :disabled="!freshGiantIds.length || !currentAccountId"
-            @click="clearGiantNew"
+        <div class="segmented">
+          <button
+            v-for="row in TABS"
+            :key="row.value"
+            class="segmented-item"
+            :class="{ 'is-active': tab === row.value }"
+            :aria-pressed="tab === row.value"
+            @click="tab = row.value"
           >
-            全部已读<span v-if="freshGiantIds.length" class="ml-1">（{{ freshGiantIds.length }}）</span>
-          </BaseButton>
-        </template>
-        <span v-else class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-          黑名单 {{ blacklist.length }} 种
+            {{ row.value === 'blacklist' && blacklist.length ? `${row.label} (${blacklist.length})` : row.label }}
+          </button>
+        </div>
+        <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+          <template v-if="tab === 'blacklist'">已拉黑 {{ blacklist.length }} 种</template>
+          <template v-else-if="tab === 'giant'">已收录 {{ giantUnlockedCount }} / {{ giantEntries.length }} 种巨大化</template>
+          <template v-else-if="tab === 'shiny'">已点亮 {{ shinyUnlockedCount }} / {{ shinyAnimals.length }} 种闪耀动物</template>
+          <template v-else>已收录 {{ unlockedCount }} / {{ animals.length }} 种</template>
         </span>
-        <BaseButton variant="ghost" size="sm" @click="showBlacklist = !showBlacklist">
-          {{ showBlacklist ? '返回图鉴' : `动物黑名单${blacklist.length ? ` (${blacklist.length})` : ''}` }}
+        <BaseButton
+          v-if="tab === 'giant'"
+          variant="outline"
+          size="sm"
+          :loading="clearing"
+          :disabled="!freshGiantIds.length || !currentAccountId"
+          @click="clearGiantNew"
+        >
+          全部已读<span v-if="freshGiantIds.length" class="ml-1">（{{ freshGiantIds.length }}）</span>
         </BaseButton>
       </div>
 
       <!-- 动物黑名单：照农场作物黑名单模式，拉黑后自动补栏/背包放养/实验室培育都跳过 -->
-      <template v-if="showBlacklist">
+      <template v-if="tab === 'blacklist'">
         <p class="rounded-lg bg-gray-50 px-3 py-2 text-[12px] text-gray-500 leading-5 dark:bg-gray-900/40 dark:text-gray-400">
           加入黑名单的动物不会被自动购买补栏、不会从背包放养、不会被实验室自动培育；手动购买、放养和培育不受影响。
         </p>
@@ -339,11 +331,8 @@ function giantText(animal: any) {
         <div v-else class="overflow-hidden border border-gray-200 rounded-lg bg-white shadow dark:border-gray-700 dark:bg-gray-800">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-700">
             <div class="min-w-0">
-              <p class="text-sm font-medium">
-                动物黑名单
-              </p>
-              <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                已拉黑 {{ blacklist.length }} 种 · 点击动物切换加入/移出
+              <p class="text-xs text-gray-500 dark:text-gray-400">
+                点击动物切换加入 / 移出
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-2">

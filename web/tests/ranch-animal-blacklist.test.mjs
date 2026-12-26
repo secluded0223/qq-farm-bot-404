@@ -68,4 +68,9 @@ test('牧场动物黑名单前端：新 store + 图鉴页管理入口与卡片�
   assert.match(illustratedPanel, /清空黑名单/)
   // 动物卡片内可直接拉黑/移出，不能只藏在管理页里。
   assert.match(illustratedPanel, /<template #actions>[\s\S]{0,900}toggleAnimalBlacklist\(animal\)/)
+  // 和农场作物黑名单一样是页签切换，不是只能进不能出的独立视图。
+  assert.match(illustratedPanel, /\{ value: 'blacklist', label: '动物黑名单' \}/)
+  assert.match(illustratedPanel, /tab === 'blacklist'/)
+  assert.match(illustratedPanel, /@click="tab = row\.value"/)
+  assert.doesNotMatch(illustratedPanel, /showBlacklist/)
 })
