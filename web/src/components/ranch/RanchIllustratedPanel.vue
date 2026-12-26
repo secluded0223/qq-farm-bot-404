@@ -59,6 +59,15 @@ const animalChoices = computed(() => {
   return rows
 })
 
+/** 黑名单页签只列已拉黑的动物，和农场作物黑名单一样按名单逐行展示。 */
+const blacklistRows = computed(() => {
+  const byId = new Map(animalChoices.value.map(row => [row.id, row]))
+  return blacklist.value
+    .map(Number)
+    .filter(id => id > 0)
+    .map(id => byId.get(id) || { id, name: `#${id}`, kind: '', image: '' })
+})
+
 function isBlacklisted(animalId: number | string) {
   return blacklistedSet.value.has(Number(animalId))
 }
@@ -317,75 +326,94 @@ function giantText(animal: any) {
         </BaseButton>
       </div>
 
-      <!-- 动物黑名单：照农场作物黑名单模式，拉黑后自动补栏/背包放养/实验室培育都跳过 -->
-      <template v-if="tab === 'blacklist'">
-        <p class="rounded-lg bg-gray-50 px-3 py-2 text-[12px] text-gray-500 leading-5 dark:bg-gray-900/40 dark:text-gray-400">
-          加入黑名单的动物不会被自动购买补栏、不会从背包放养、不会被实验室自动培育；手动购买、放养和培育不受影响。
-        </p>
-        <div v-if="blacklistError" class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600 dark:bg-red-950/40 dark:text-red-300">
-          <span>{{ blacklistError }}</span>
-          <BaseButton variant="secondary" size="sm" @click="loadBlacklist()">
-            重试
-          </BaseButton>
-        </div>
-        <div v-else class="overflow-hidden border border-gray-200 rounded-lg bg-white shadow dark:border-gray-700 dark:bg-gray-800">
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-700">
-            <div class="min-w-0">
-              <p class="text-xs text-gray-500 dark:text-gray-400">
-                点击动物切换加入 / 移出
-              </p>
+      <!-- 动物黑名单：和农场作物黑名单同款页签，只列已拉黑的动物；拉黑入口在「动物图鉴」卡片上。 -->
+      <div
+        v-if="tab === 'blacklist'"
+        class="overflow-hidden border border-gray-200 rounded-lg bg-white shadow dark:border-gray-700 dark:bg-gray-800"
+      >
+        <div class="border-b border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-700/50">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-3">
+              <div class="i-carbon-subtract-alt text-xl text-red-500" />
+              <div>
+                <h3 class="text-gray-700 font-semibold dark:text-gray-300">
+                  动物黑名单
+                </h3>
+                <p class="text-xs text-gray-500 dark:text-gray-400">
+                  加入黑名单的动物在自动补栏、背包放养和实验室培育时会被跳过，不影响手动操作
+                </p>
+              </div>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <BaseButton
-                variant="outline"
-                size="sm"
+              <button
+                class="flex items-center gap-1 rounded-lg bg-orange-50 px-3 py-2 text-sm text-orange-600 transition dark:bg-orange-900/20 hover:bg-orange-100 dark:text-orange-400 disabled:opacity-50 dark:hover:bg-orange-900/30"
                 :disabled="blacklistSaving || !animalChoices.length || blacklist.length >= animalChoices.length"
                 @click="addAllToBlacklist"
               >
-                全部加入黑名单
-              </BaseButton>
-              <BaseButton
-                variant="secondary"
-                size="sm"
-                :disabled="blacklistSaving || !blacklist.length"
+                <div v-if="blacklistSaving" class="i-svg-spinners-90-ring-with-bg" />
+                <div v-else class="i-carbon-add" />
+                一键全部加入黑名单
+              </button>
+              <button
+                v-if="blacklist.length > 0"
+                class="flex items-center gap-1 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 transition dark:bg-red-900/20 hover:bg-red-100 dark:text-red-400 disabled:opacity-50 dark:hover:bg-red-900/30"
+                :disabled="blacklistSaving"
                 @click="clearAnimalBlacklist"
               >
+                <div class="i-carbon-trash-can" />
                 清空黑名单
-              </BaseButton>
+              </button>
             </div>
           </div>
-          <div v-if="!animalChoices.length" class="py-8 text-center text-sm text-gray-500">
-            暂无可养动物数据
+        </div>
+
+        <div class="p-4">
+          <div v-if="blacklistError" class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600 dark:bg-red-950/40 dark:text-red-300">
+            <span>{{ blacklistError }}</span>
+            <BaseButton variant="secondary" size="sm" @click="loadBlacklist()">
+              重试
+            </BaseButton>
           </div>
-          <div v-else class="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-            <button
-              v-for="row in animalChoices"
+          <div v-else-if="blacklist.length === 0" class="py-8 text-center text-gray-500 dark:text-gray-400">
+            暂无黑名单动物，可在「动物图鉴」中把动物加入黑名单
+          </div>
+          <div v-else class="space-y-3">
+            <div
+              v-for="row in blacklistRows"
               :key="row.id"
-              type="button"
-              class="min-w-0 flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition disabled:opacity-60"
-              :class="isBlacklisted(row.id)
-                ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300'
-                : 'border-gray-200 bg-gray-50/60 text-gray-700 hover:border-gray-300 hover:bg-white dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-300 dark:hover:bg-gray-900'"
-              :disabled="blacklistSaving"
-              :title="isBlacklisted(row.id) ? '点击移出黑名单' : '点击加入黑名单'"
-              @click="toggleAnimalBlacklist(row)"
+              class="flex items-center justify-between gap-3 rounded-lg bg-gray-50 px-4 py-3 dark:bg-gray-700/50"
             >
-              <img v-if="row.image" :src="row.image" :alt="row.name" class="h-8 w-8 shrink-0 rounded object-contain">
-              <span v-else class="i-carbon-ai-status h-8 w-8 shrink-0 text-2xl text-gray-300" />
-              <span class="min-w-0 flex-1">
-                <span class="block truncate font-medium">{{ row.name }}</span>
-                <span v-if="row.kind" class="block text-[11px] opacity-70">{{ row.kind }}</span>
-              </span>
-              <span
-                class="shrink-0 rounded px-1.5 py-0.5 text-[11px]"
-                :class="isBlacklisted(row.id) ? 'bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-300' : 'bg-white text-gray-500 dark:bg-gray-800 dark:text-gray-400'"
+              <div class="flex min-w-0 items-center gap-3">
+                <div class="relative h-10 w-10 flex shrink-0 items-center justify-center overflow-hidden border border-gray-200 rounded-lg bg-gray-100 dark:border-gray-600 dark:bg-gray-700">
+                  <img
+                    v-if="row.image"
+                    :src="row.image"
+                    :alt="row.name"
+                    class="h-8 w-8 object-contain"
+                    loading="lazy"
+                  >
+                  <div v-else class="i-carbon-ai-status text-xl text-gray-400" />
+                </div>
+                <div class="min-w-0">
+                  <div class="truncate text-sm text-gray-900 font-medium dark:text-white">
+                    {{ row.name }}
+                  </div>
+                  <div class="text-xs text-gray-400">
+                    ID: {{ row.id }}<template v-if="row.kind"> · {{ row.kind }}</template>
+                  </div>
+                </div>
+              </div>
+              <button
+                class="shrink-0 rounded bg-red-100 px-3 py-1.5 text-sm text-red-700 transition dark:bg-red-900/30 hover:bg-red-200 dark:text-red-400 disabled:opacity-50 dark:hover:bg-red-900/50"
+                :disabled="blacklistSaving"
+                @click="toggleAnimalBlacklist(row)"
               >
-                {{ isBlacklisted(row.id) ? '已拉黑' : '加入' }}
-              </span>
-            </button>
+                移出黑名单
+              </button>
+            </div>
           </div>
         </div>
-      </template>
+      </div>
 
       <template v-else-if="tab === 'reward'">
         <div class="grid gap-3 lg:grid-cols-3">

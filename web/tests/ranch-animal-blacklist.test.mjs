@@ -73,4 +73,9 @@ test('牧场动物黑名单前端：新 store + 图鉴页管理入口与卡片�
   assert.match(illustratedPanel, /tab === 'blacklist'/)
   assert.match(illustratedPanel, /@click="tab = row\.value"/)
   assert.doesNotMatch(illustratedPanel, /showBlacklist/)
+  // 黑名单页签本身照农场布局：只列已拉黑的动物，可逐行移出，空态有提示。
+  assert.match(illustratedPanel, /const blacklistRows = computed\(\(\) =>/)
+  assert.match(illustratedPanel, /v-for="row in blacklistRows"/)
+  assert.match(illustratedPanel, /暂无黑名单动物/)
+  assert.match(illustratedPanel, /@click="toggleAnimalBlacklist\(row\)"/)
 })
