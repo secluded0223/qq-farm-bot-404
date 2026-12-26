@@ -9,6 +9,7 @@ import { useBagStore } from '@/stores/bag'
 import { useStatusStore } from '@/stores/status'
 import { useToastStore } from '@/stores/toast'
 import { formatCurrencyAmountByLabel, formatGoldAmount, formatGoldBeanAmount } from '@/utils/number-format'
+import { FERTILIZER_CONTAINER_LIMIT_HOURS, FERTILIZER_ITEMS, fertilizerMaxUseCount, isFertilizerItem } from '@/utils/bag-fertilizer'
 
 const accountStore = useAccountStore()
 const bagStore = useBagStore()
@@ -16,7 +17,7 @@ const statusStore = useStatusStore()
 const toastStore = useToastStore()
 
 const { currentAccountId, currentAccount } = storeToRefs(accountStore)
-const { items, loading: bagLoading, originalItems } = storeToRefs(bagStore)
+const { items, loading: bagLoading, originalItems, dashboardItems } = storeToRefs(bagStore)
 const { status, loading: statusLoading, error: statusError, realtimeConnected, currentStatusReady } = storeToRefs(statusStore)
 
 const imageErrors = ref<Record<string | number, boolean>>({})
@@ -98,6 +99,7 @@ const confirmModal = ref({
 })
 
 const batchMode = ref(false)
+const pendingUseCount = ref(1)
 const selectedForBatch = ref<Set<number>>(new Set())
 const batchSellResult = ref<{ gold: number, goldBean: number } | null>(null)
 
@@ -132,8 +134,19 @@ function canBatchSell(item: any) {
   return canSell(item) && Number(item.count || 0) > 0
 }
 
+function isFertilizer(item: any) {
+  return isFertilizerItem(item)
+}
+
+/** 按化肥容器剩余可装小时数，算出这叠化肥本次最多能用多少个。 */
+function getFertilizerMaxUseCount(item: any) {
+  return fertilizerMaxUseCount(item, dashboardItems.value)
+}
+
 function canUse(item: any) {
-  return Boolean(item?.usable) || itemType(item) === 11 || Number(item?.id) === 6001
+  if (item?.locked === true)
+    return false
+  return Boolean(item?.usable) || itemType(item) === 11 || Number(item?.id) === 6001 || isFertilizer(item)
 }
 
 /** 后端只允许锁定果实、变异果实与种子；这里按同一批类型判断，真正的拒绝仍由后端给出。 */
@@ -179,11 +192,31 @@ function handleSellClick(item: any) {
 }
 
 function handleUseClick(item: any) {
-  const count = Number(item.id) === 6001 ? 1 : Number(item.count || 1)
+  const isSingle = Number(item.id) === 6001
+  let count = isSingle ? 1 : Number(item.count || 1)
+  const messages: string[] = []
+  if (isFertilizer(item)) {
+    const maxCount = getFertilizerMaxUseCount(item)
+    const meta = FERTILIZER_ITEMS[Number(item.id || 0)]
+    if (maxCount <= 0) {
+      toastStore.warning(`${meta?.containerName || '化肥容器'}已达 ${FERTILIZER_CONTAINER_LIMIT_HOURS} 小时上限，暂时无法继续使用`)
+      return
+    }
+    count = Math.max(1, Math.min(count, maxCount))
+    messages.push(`确定要使用 ${item.name || `物品${item.id}`} 吗?`, `数量：${count}`)
+    if (count < Number(item.count || 0))
+      messages.push(`（${meta?.containerName || '化肥容器'}剩余空间只够再装 ${count} 个）`)
+    if (meta)
+      messages.push(`将增加${meta.containerName.replace('容器', '')} ${count * meta.hours} 小时`)
+  }
+  else {
+    messages.push(`确定要使用${isSingle ? '一枚' : '全部'} ${item.name || `物品${item.id}`} 吗?`, `数量：${count}`)
+  }
+  pendingUseCount.value = count
   confirmModal.value = {
     show: true,
     title: '确认使用',
-    message: `确定要使用${Number(item.id) === 6001 ? '一枚' : '全部'} ${item.name || `物品${item.id}`} 吗?\n数量：${count}`,
+    message: messages.join('\n'),
     type: 'primary',
     loading: false,
     action: 'use',
@@ -275,15 +308,19 @@ async function handleConfirm() {
       }
     }
     else if (action === 'use' && item) {
-      const sourceItem = originalItems.value.find((it: any) => Number(it.id) === Number(item.id))
+      const sourceItem = originalItems.value.find((it: any) => Number(it.id) === Number(item.id)
+        && (!item.uid || Number(it.uid) === Number(item.uid)))
+        || originalItems.value.find((it: any) => Number(it.id) === Number(item.id))
+      const count = Number(item.id) === 6001 ? 1 : Math.max(1, Math.trunc(Number(pendingUseCount.value) || Number(item.count) || 1))
       const res = await bagStore.useItem(
         currentAccountId.value,
         Number(item.id),
-        Number(item.id) === 6001 ? 1 : Number(item.count || 1),
+        count,
         Number(sourceItem?.uid || 0),
       )
       if (res.ok) {
-        toastStore.success(res.data?.message || `已使用 ${item.name || `物品${item.id}`}`)
+        const successText = isFertilizer(item) ? `已使用 ${item.name || `物品${item.id}`} ×${count}` : (res.data?.message || `已使用 ${item.name || `物品${item.id}`}`)
+        toastStore.success(successText)
         await loadBag()
       }
       else {

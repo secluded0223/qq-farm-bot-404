@@ -668,6 +668,8 @@ async function getBagDetail(): Promise<any> {
                 priceUnit,
                 level: info ? (Number(info.level) || 0) : 0,
                 interactionType,
+                // 可直接走道具使用协议的只有化肥（使用后折算成容器小时数）；其余 can_use 道具需要地块/宠物等目标上下文，不标可用。
+                usable: interactionType === 'fertilizer' || interactionType === 'fertilizerpro',
                 description: info?.desc ? String(info.desc) : '',
                 viewable: Number(info?.to_see || 0) > 0,
                 hoursText: '',
