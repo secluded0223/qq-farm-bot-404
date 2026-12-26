@@ -158,6 +158,8 @@ const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
         20060,
         20061,
     ],
+    // 牧场动物黑名单（animal id）：默认空，由用户按需拉黑；不随农场作物黑名单变化。
+    ranchAnimalBlacklist: [],
     stealBlacklist: [],
     stealDelaySeconds: 1,
     stealMatureDelayMinutes: 0,
@@ -392,6 +394,7 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
     const friendsListCacheTtlSec = normalizeFriendsListCacheTtlSec(base.friendsListCacheTtlSec);
 
     const rawPlantBlacklist: number[] = Array.isArray(base.plantBlacklist) ? base.plantBlacklist : [];
+    const rawRanchAnimalBlacklist: number[] = Array.isArray(base.ranchAnimalBlacklist) ? base.ranchAnimalBlacklist : [];
     // 不偷名单与 friendBlacklist 同层，但要按 normalizeKnownFriendGids 的循环写法去重：
     // friendBlacklist 那套 map(Number).filter 只过滤不去重，会留下重复 gid。
     const stealBlacklist = normalizeKnownFriendGids(base.stealBlacklist, []);
@@ -414,6 +417,8 @@ function cloneAccountConfig(base: Partial<AccountConfig> = DEFAULT_ACCOUNT_CONFI
         prioritizeGrowthTasks: base.prioritizeGrowthTasks !== undefined ? !!base.prioritizeGrowthTasks : DEFAULT_ACCOUNT_CONFIG.prioritizeGrowthTasks,
         preferredSeedId: Math.max(0, Number.parseInt(String(base.preferredSeedId), 10) || 0),
         plantBlacklist: rawPlantBlacklist.map(Number).filter(n => Number.isFinite(n) && n > 0),
+        // 与其它黑名单去重规则一致：去重并过滤非正数，避免脏数据反复触发无效过滤。
+        ranchAnimalBlacklist: normalizeKnownFriendGids(rawRanchAnimalBlacklist, []),
         stealBlacklist,
         stealDelaySeconds: Math.max(0, Math.min(300, Number(base.stealDelaySeconds) || 0)),
         stealMatureDelayMinutes: Math.max(0, Math.min(1440, Number(base.stealMatureDelayMinutes) || 0)),
@@ -565,6 +570,10 @@ function normalizeAccountConfig(input: unknown, fallback: AccountConfig = DEFAUL
 
     if (Array.isArray(src.plantBlacklist)) {
         cfg.plantBlacklist = src.plantBlacklist.map(Number).filter((n: number) => Number.isFinite(n) && n > 0);
+    }
+
+    if (Array.isArray(src.ranchAnimalBlacklist)) {
+        cfg.ranchAnimalBlacklist = normalizeKnownFriendGids(src.ranchAnimalBlacklist, []);
     }
 
     if (Array.isArray(src.stealBlacklist)) {

@@ -84,8 +84,10 @@ function labAnimals(info?: any, level = 0): any[] {
         });
 }
 
-function buildLabAutoPlan(animals: any[]): any[] {
-    const unlocked = (animals || []).filter((animal: any) => animal?.available);
+function buildLabAutoPlan(animals: any[], blacklist?: Set<number> | number[] | null): any[] {
+    const excluded = (id: any) => !blacklist ? false : (Array.isArray(blacklist) ? blacklist.includes(Number(id)) : blacklist.has(Number(id)));
+    // 黑名单动物不参与自动培育：整种跳过，不能占掉每日培育名额后空转。
+    const unlocked = (animals || []).filter((animal: any) => animal?.available && !excluded(animal.id));
     if (!unlocked.length) return [];
     const groups = new Map<number, any[]>();
     for (const animal of unlocked) {

@@ -34,12 +34,18 @@ function eligibleAnimalGood(good: any, kind: number): boolean {
     }
 }
 
+/** 动物黑名单判定：接受 Set（自动化热路径）或数组（测试/配置原样）。 */
+function isAnimalBlacklisted(blacklist: Set<number> | number[] | null | undefined, animalId: number): boolean {
+    if (!blacklist) return false;
+    return Array.isArray(blacklist) ? blacklist.includes(animalId) : blacklist.has(animalId);
+}
+
 /**
  * 为指定栏舍类型挑选下一只待点亮的巨大图鉴动物。
  * 官方巨大图鉴页签把动物按 Illustrated.json.sort 展示，策略也沿用该顺序；
- * 已经达成巨无霸的条目不参与候选，仅返回当前商店确实可购买的金券幼崽。
+ * 已经达成巨无霸或已加入动物黑名单的条目不参与候选，仅返回当前商店确实可购买的金券幼崽。
  */
-function selectGiantBookTarget(entries: any[], goods: any[], kind: number): { good: any; entry: any } | null {
+function selectGiantBookTarget(entries: any[], goods: any[], kind: number, blacklist?: Set<number> | number[] | null): { good: any; entry: any } | null {
     const pending = (Array.isArray(entries) ? entries : [])
         .filter((entry: any) => entry && entry.complete !== true)
         .slice()
@@ -48,6 +54,7 @@ function selectGiantBookTarget(entries: any[], goods: any[], kind: number): { go
     if (!pending.length) return null;
     const available = (Array.isArray(goods) ? goods : []).filter((good: any) => eligibleAnimalGood(good, kind));
     for (const entry of pending) {
+        if (isAnimalBlacklisted(blacklist, Number(entry.animalId))) continue;
         const good = available.find((row: any) => Number(row.animal?.id) === Number(entry.animalId));
         if (good) return { good, entry };
     }

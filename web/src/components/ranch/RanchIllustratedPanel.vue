@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { RanchRequest, RanchState } from '@/utils/ranch'
 import { storeToRefs } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import api from '@/api'
 import GoodsCardShell from '@/components/shop/GoodsCardShell.vue'
 import BaseButton from '@/components/ui/BaseButton.vue'
 import { useAccountStore } from '@/stores/account'
+import { useRanchBlacklistStore } from '@/stores/ranch-blacklist'
+import { useRanchStore } from '@/stores/ranch'
 import { useToastStore } from '@/stores/toast'
 import { formatQuantity, itemListLine } from '@/utils/ranch'
 
@@ -15,6 +17,128 @@ const emit = defineEmits<{ request: [payload: RanchRequest] }>()
 
 const { currentAccountId } = storeToRefs(useAccountStore())
 const toast = useToastStore()
+const ranchStore = useRanchStore()
+const blacklistStore = useRanchBlacklistStore()
+const { blacklist, saving: blacklistSaving } = storeToRefs(blacklistStore)
+
+/** 动物黑名单管理视图开关：与图鉴页签并列，由顶部「动物黑名单」按钮切入。 */
+const showBlacklist = ref(false)
+const blacklistError = ref('')
+const blacklistedSet = computed(() => new Set(blacklist.value.map(Number)))
+
+/** 黑名单管理列表：图鉴动物（带图/名）∪ 可养动物选项 ∪ 名单里可能残留的孤立 id。 */
+const animalChoices = computed(() => {
+  const seen = new Set<number>()
+  const rows: Array<{ id: number, name: string, image?: string, kind: string }> = []
+  const optionById = new Map(ranchStore.animalOptions.map(opt => [Number(opt.value), opt]))
+  for (const animal of animals.value) {
+    const id = Number(animal.id)
+    if (!id || seen.has(id))
+      continue
+    seen.add(id)
+    rows.push({
+      id,
+      name: String(animal.name || optionById.get(id)?.label || `#${id}`),
+      image: animal.image || '',
+      kind: optionById.get(id)?.kind || '',
+    })
+  }
+  for (const opt of ranchStore.animalOptions) {
+    const id = Number(opt.value)
+    if (!id || seen.has(id))
+      continue
+    seen.add(id)
+    rows.push({ id, name: String(opt.label || `#${id}`), kind: opt.kind || '' })
+  }
+  for (const raw of blacklist.value) {
+    const id = Number(raw)
+    if (!id || seen.has(id))
+      continue
+    seen.add(id)
+    rows.push({ id, name: `#${id}`, kind: '' })
+  }
+  return rows
+})
+
+function isBlacklisted(animalId: number | string) {
+  return blacklistedSet.value.has(Number(animalId))
+}
+
+async function loadBlacklist() {
+  blacklistError.value = ''
+  try {
+    await blacklistStore.fetchBlacklist()
+  }
+  catch (cause: any) {
+    blacklistError.value = cause?.response?.data?.error || cause?.message || '牧场动物黑名单读取失败'
+  }
+}
+
+async function toggleAnimalBlacklist(animal: { id?: number | string, name?: string }) {
+  const animalId = Number(animal?.id)
+  if (!animalId || blacklistSaving.value)
+    return
+  const wanted = !blacklistedSet.value.has(animalId)
+  try {
+    if (wanted)
+      await blacklistStore.addToBlacklist(animalId)
+    else
+      await blacklistStore.removeFromBlacklist(animalId)
+    blacklistError.value = ''
+    toast.success(wanted ? `${animal.name || `#${animalId}`} 已加入黑名单` : `${animal.name || `#${animalId}`} 已移出黑名单`)
+  }
+  catch (cause: any) {
+    toast.error(cause?.response?.data?.error || cause?.message || '操作失败')
+  }
+}
+
+async function addAllToBlacklist() {
+  if (blacklistSaving.value)
+    return
+  const ids = animalChoices.value.map(row => row.id).filter(id => !blacklistedSet.value.has(id))
+  if (!ids.length) {
+    toast.info('可养动物已全部在黑名单中')
+    return
+  }
+  if (!window.confirm(`确认将剩余 ${ids.length} 种动物全部加入黑名单？加入后自动补栏、背包放养和实验室培育都会跳过它们。`))
+    return
+  try {
+    await blacklistStore.addAllToBlacklist(ids)
+    blacklistError.value = ''
+    toast.success(`已将 ${ids.length} 种动物加入黑名单`)
+  }
+  catch (cause: any) {
+    toast.error(cause?.response?.data?.error || cause?.message || '批量加入黑名单失败')
+  }
+}
+
+async function clearAnimalBlacklist() {
+  if (blacklistSaving.value || !blacklist.value.length)
+    return
+  if (!window.confirm('确认清空牧场动物黑名单？清空后自动补栏、背包放养和实验室培育会重新考虑这些动物。'))
+    return
+  try {
+    await blacklistStore.clearBlacklist()
+    blacklistError.value = ''
+    toast.success('已清空牧场动物黑名单')
+  }
+  catch (cause: any) {
+    toast.error(cause?.response?.data?.error || cause?.message || '清空黑名单失败')
+  }
+}
+
+onMounted(() => {
+  void loadBlacklist()
+  // 黑名单管理需要完整可养动物列表；设置页共用这份缓存，重复调用有防重入。
+  if (!ranchStore.animalOptions.length)
+    void ranchStore.fetchAutomationOptions()
+})
+
+watch(currentAccountId, () => {
+  blacklistError.value = ''
+  showBlacklist.value = false
+  void loadBlacklist()
+})
 
 const TABS = [
   { value: 'animals', label: '动物图鉴' },
@@ -164,36 +288,117 @@ function giantText(animal: any) {
 
     <template v-else>
       <div class="flex flex-wrap items-center gap-2">
-        <div class="segmented">
-          <button
-            v-for="row in TABS"
-            :key="row.value"
-            class="segmented-item"
-            :class="{ 'is-active': tab === row.value }"
-            :aria-pressed="tab === row.value"
-            @click="tab = row.value"
+        <template v-if="!showBlacklist">
+          <div class="segmented">
+            <button
+              v-for="row in TABS"
+              :key="row.value"
+              class="segmented-item"
+              :class="{ 'is-active': tab === row.value }"
+              :aria-pressed="tab === row.value"
+              @click="tab = row.value"
+            >
+              {{ row.label }}
+            </button>
+          </div>
+          <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+            <template v-if="tab === 'giant'">已收录 {{ giantUnlockedCount }} / {{ giantEntries.length }} 种巨大化</template>
+            <template v-else-if="tab === 'shiny'">已点亮 {{ shinyUnlockedCount }} / {{ shinyAnimals.length }} 种闪耀动物</template>
+            <template v-else>已收录 {{ unlockedCount }} / {{ animals.length }} 种</template>
+          </span>
+          <BaseButton
+            v-if="tab === 'giant'"
+            variant="outline"
+            size="sm"
+            :loading="clearing"
+            :disabled="!freshGiantIds.length || !currentAccountId"
+            @click="clearGiantNew"
           >
-            {{ row.label }}
-          </button>
-        </div>
-        <span class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
-          <template v-if="tab === 'giant'">已收录 {{ giantUnlockedCount }} / {{ giantEntries.length }} 种巨大化</template>
-          <template v-else-if="tab === 'shiny'">已点亮 {{ shinyUnlockedCount }} / {{ shinyAnimals.length }} 种闪耀动物</template>
-          <template v-else>已收录 {{ unlockedCount }} / {{ animals.length }} 种</template>
+            全部已读<span v-if="freshGiantIds.length" class="ml-1">（{{ freshGiantIds.length }}）</span>
+          </BaseButton>
+        </template>
+        <span v-else class="rounded-lg bg-gray-50 px-3 py-1.5 text-xs text-gray-600 dark:bg-gray-900/40 dark:text-gray-300">
+          黑名单 {{ blacklist.length }} 种
         </span>
-        <BaseButton
-          v-if="tab === 'giant'"
-          variant="outline"
-          size="sm"
-          :loading="clearing"
-          :disabled="!freshGiantIds.length || !currentAccountId"
-          @click="clearGiantNew"
-        >
-          全部已读<span v-if="freshGiantIds.length" class="ml-1">（{{ freshGiantIds.length }}）</span>
+        <BaseButton variant="ghost" size="sm" @click="showBlacklist = !showBlacklist">
+          {{ showBlacklist ? '返回图鉴' : `动物黑名单${blacklist.length ? ` (${blacklist.length})` : ''}` }}
         </BaseButton>
       </div>
 
-      <template v-if="tab === 'reward'">
+      <!-- 动物黑名单：照农场作物黑名单模式，拉黑后自动补栏/背包放养/实验室培育都跳过 -->
+      <template v-if="showBlacklist">
+        <p class="rounded-lg bg-gray-50 px-3 py-2 text-[12px] text-gray-500 leading-5 dark:bg-gray-900/40 dark:text-gray-400">
+          加入黑名单的动物不会被自动购买补栏、不会从背包放养、不会被实验室自动培育；手动购买、放养和培育不受影响。
+        </p>
+        <div v-if="blacklistError" class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600 dark:bg-red-950/40 dark:text-red-300">
+          <span>{{ blacklistError }}</span>
+          <BaseButton variant="secondary" size="sm" @click="loadBlacklist()">
+            重试
+          </BaseButton>
+        </div>
+        <div v-else class="overflow-hidden border border-gray-200 rounded-lg bg-white shadow dark:border-gray-700 dark:bg-gray-800">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3 dark:border-gray-700">
+            <div class="min-w-0">
+              <p class="text-sm font-medium">
+                动物黑名单
+              </p>
+              <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                已拉黑 {{ blacklist.length }} 种 · 点击动物切换加入/移出
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <BaseButton
+                variant="outline"
+                size="sm"
+                :disabled="blacklistSaving || !animalChoices.length || blacklist.length >= animalChoices.length"
+                @click="addAllToBlacklist"
+              >
+                全部加入黑名单
+              </BaseButton>
+              <BaseButton
+                variant="secondary"
+                size="sm"
+                :disabled="blacklistSaving || !blacklist.length"
+                @click="clearAnimalBlacklist"
+              >
+                清空黑名单
+              </BaseButton>
+            </div>
+          </div>
+          <div v-if="!animalChoices.length" class="py-8 text-center text-sm text-gray-500">
+            暂无可养动物数据
+          </div>
+          <div v-else class="grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+            <button
+              v-for="row in animalChoices"
+              :key="row.id"
+              type="button"
+              class="min-w-0 flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition disabled:opacity-60"
+              :class="isBlacklisted(row.id)
+                ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300'
+                : 'border-gray-200 bg-gray-50/60 text-gray-700 hover:border-gray-300 hover:bg-white dark:border-gray-700 dark:bg-gray-900/40 dark:text-gray-300 dark:hover:bg-gray-900'"
+              :disabled="blacklistSaving"
+              :title="isBlacklisted(row.id) ? '点击移出黑名单' : '点击加入黑名单'"
+              @click="toggleAnimalBlacklist(row)"
+            >
+              <img v-if="row.image" :src="row.image" :alt="row.name" class="h-8 w-8 shrink-0 rounded object-contain">
+              <span v-else class="i-carbon-ai-status h-8 w-8 shrink-0 text-2xl text-gray-300" />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate font-medium">{{ row.name }}</span>
+                <span v-if="row.kind" class="block text-[11px] opacity-70">{{ row.kind }}</span>
+              </span>
+              <span
+                class="shrink-0 rounded px-1.5 py-0.5 text-[11px]"
+                :class="isBlacklisted(row.id) ? 'bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-300' : 'bg-white text-gray-500 dark:bg-gray-800 dark:text-gray-400'"
+              >
+                {{ isBlacklisted(row.id) ? '已拉黑' : '加入' }}
+              </span>
+            </button>
+          </div>
+        </div>
+      </template>
+
+      <template v-else-if="tab === 'reward'">
         <div class="grid gap-3 lg:grid-cols-3">
           <div class="h-full min-w-0 flex flex-col border border-gray-200 rounded-xl bg-white p-3 shadow-sm dark:border-gray-700 dark:bg-gray-800">
             <div class="flex items-start justify-between gap-2">
@@ -424,7 +629,7 @@ function giantText(animal: any) {
             :key="animal.id"
             :name="animal.name"
             :image="animal.image"
-            :class="animal.unlocked ? '' : 'opacity-60'"
+            :class="[animal.unlocked ? '' : 'opacity-60', isBlacklisted(animal.id) ? 'ring-1 ring-red-300 dark:ring-red-800' : '']"
           >
             <div class="mt-1 text-center text-xs text-gray-500 leading-5 dark:text-gray-400">
               <div>稀有度 {{ animal.rarity }} · 层级 {{ animal.layer }} · 进度 {{ formatQuantity(animal.progress) }}</div>
@@ -438,6 +643,19 @@ function giantText(animal: any) {
                 {{ animal.giant.unlocked ? `巨大化 ${animal.giant.tierName || `T${animal.giant.tier}`}` : '巨大化未解锁' }}
               </span>
             </div>
+            <template #actions>
+              <button
+                type="button"
+                class="mt-2 w-full rounded-lg border px-2 py-1 text-xs transition disabled:opacity-60"
+                :class="isBlacklisted(animal.id)
+                  ? 'border-red-200 bg-red-50 text-red-600 hover:bg-red-100 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300'
+                  : 'border-gray-200 bg-white text-gray-500 hover:border-gray-300 hover:text-gray-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-400 dark:hover:text-gray-200'"
+                :disabled="blacklistSaving"
+                @click.stop="toggleAnimalBlacklist(animal)"
+              >
+                {{ isBlacklisted(animal.id) ? '移出黑名单' : '加入黑名单' }}
+              </button>
+            </template>
           </GoodsCardShell>
         </div>
       </template>

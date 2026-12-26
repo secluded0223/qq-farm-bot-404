@@ -87,6 +87,7 @@ function getConfigSnapshot(accountId?: unknown): AccountConfig & { ui: typeof gl
         friendBlacklist: [...(cfg.friendBlacklist || [])],
         ranchFriendBlacklist: [...(cfg.ranchFriendBlacklist || [])],
         plantBlacklist: [...(cfg.plantBlacklist || [])],
+        ranchAnimalBlacklist: [...(cfg.ranchAnimalBlacklist || [])],
         stealBlacklist: [...(cfg.stealBlacklist || [])],
         stealDelaySeconds: Math.max(0, Math.min(300, Number(cfg.stealDelaySeconds) || 0)),
         stealMatureDelayMinutes: Math.max(0, Math.min(1440, Number(cfg.stealMatureDelayMinutes) || 0)),
@@ -417,6 +418,19 @@ function setPlantBlacklist(accountId: unknown, list: unknown[]): number[] {
     return [...next.plantBlacklist];
 }
 
+function getRanchAnimalBlacklist(accountId?: unknown): number[] {
+    return [...(getAccountConfigSnapshot(accountId).ranchAnimalBlacklist || [])];
+}
+
+function setRanchAnimalBlacklist(accountId: unknown, list: unknown[]): number[] {
+    const current = getAccountConfigSnapshot(accountId);
+    const next = normalizeAccountConfig(current, sharedState.accountFallbackConfig);
+    // 与农场作物黑名单同规则，额外去重：同一动物重复拉黑只保留一条。
+    next.ranchAnimalBlacklist = normalizeKnownFriendGids(Array.isArray(list) ? list : [], []);
+    setAccountConfigSnapshot(accountId, next);
+    return [...next.ranchAnimalBlacklist];
+}
+
 function getDefaultAccountConfig(): AccountConfig {
     return cloneAccountConfig(sharedState.DEFAULT_ACCOUNT_CONFIG);
 }
@@ -472,5 +486,7 @@ module.exports = {
     getAutoAcceptHarvestStealSteal,
     getPlantBlacklist,
     setPlantBlacklist,
+    getRanchAnimalBlacklist,
+    setRanchAnimalBlacklist,
     getDefaultAccountConfig,
 };

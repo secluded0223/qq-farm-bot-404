@@ -178,6 +178,8 @@ export interface AccountConfig {
   friendBlacklist: number[];
   ranchFriendBlacklist: number[];
   plantBlacklist: number[];
+  /** 牧场动物黑名单（animal id）：不自动购买补栏、不放养背包幼崽、不实验室培育，手动操作不受影响。 */
+  ranchAnimalBlacklist: number[];
   /** 不自动偷的好友 gid 名单：只停偷菜，帮助与捣乱照旧，手动偷取不受影响。 */
   stealBlacklist: number[];
   stealDelaySeconds: number;

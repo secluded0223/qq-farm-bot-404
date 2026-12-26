@@ -7,7 +7,7 @@ export {};
 
 const { RANCH_SWITCH_KEYS, RANCH_OWN_ACTION_KEYS, RANCH_MARKET_SWITCH_KEYS, RANCH_MARKET_SWITCH_BY_CURRENCY, RANCH_MARKET_DISCOUNT_PINECONE_KEY, RANCH_MARKET_ALL_KEYS, RANCH_NEAR_HARVEST_MS, isRanchMarketEnabled, isRanchActionActive } = require('../../config/ranch-automation');
 // 牧场黑名单的落盘改由主进程负责（子进程通过 postToMaster 请求），这里不再直接写库。
-const { getAutomation, getRanchFriendBlacklist } = require('../../models/store');
+const { getAutomation, getRanchFriendBlacklist, getRanchAnimalBlacklist } = require('../../models/store');
 const { inScene, isUnlocked } = require('./transport');
 const { loadRaw, loadBag, isPendingShed, shedAwaitingActivation, snapshot, inventory, catalog, market, readMarketRotation, balance } = require('./state');
 const { cubMap, quantity } = require('./model');
@@ -233,10 +233,17 @@ function getRoutineState(): any {
     };
 }
 
-function selectAnimal(goods: any[], settings: RanchAutomationConfig, kind: number): any {
+/** 动物黑名单：旧测试桩未提供该 getter 时按空名单处理，避免影响既有用例。 */
+function currentRanchAnimalBlacklist(): number[] {
+    return typeof getRanchAnimalBlacklist === 'function' ? getRanchAnimalBlacklist(process.env.FARM_ACCOUNT_ID) : [];
+}
+
+function selectAnimal(goods: any[], settings: RanchAutomationConfig, kind: number, blacklist?: Set<number> | number[] | null): any {
+    const excluded = (id: any) => !blacklist ? false : (Array.isArray(blacklist) ? blacklist.includes(Number(id)) : blacklist.has(Number(id)));
     const strategy = resolveRanchAnimalStrategy(settings);
     const preferred = kind === 1 ? settings.ranch_coop_animal : settings.ranch_shed_animal;
     const candidates = goods.filter(good => good.available && good.animal?.enable_flag
+        && !excluded(good.animal.id)
         && good.animal.husbandry_type === (kind === 1 ? '窝' : '棚') && good.price.id === 1007 && BigInt(good.price.count) > 0n);
     if (strategy === 'preferred') return candidates.find(good => good.animal.id === preferred);
     const level = (good: any) => Number(getShopGoodsById(Number(good.id))?.conds?.match(/:(\d+)$/)?.[1] || good.requiredLevel || 0);
@@ -512,7 +519,7 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                 const lab = require('./lab');
                 const info = await lab.getLabInfo(raw);
                 if (!info.active || info.remaining <= 0) return;
-                const plan = lab.buildLabAutoPlan(info.animals);
+                const plan = lab.buildLabAutoPlan(info.animals, currentRanchAnimalBlacklist());
                 const used = Number(info.freeUsed || 0) + Number(info.paidUsed || 0);
                 const total = Number(info.freeTotal || 0) + Number(info.paidTotal || 0);
                 for (let index = used; index < plan.length && index < total; index++) {
@@ -597,6 +604,8 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                     const ranch = raw.cells.facilities.find((f: any) => quantity(f.instance_id) === id)?.ranch;
                     return ranch ? Math.max(0, ranch.capacity - ranch.animal_count) : 0;
                 };
+                // 动物黑名单：自动补栏（买幼崽/巨大图鉴目标/背包放养）每轮现读，拉黑后下一次选品即生效。
+                const animalBlacklist = new Set<number>(currentRanchAnimalBlacklist());
                 async function placeCubs(pen: any, animalId?: number, stillValid?: () => boolean): Promise<boolean> {
                     const ranchId = quantity(pen.instance_id);
                     const isCoop = pen.ranch.husbandry_type === 1;
@@ -604,6 +613,7 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                     const ordered: number[] = (isCoop ? auto.ranch_coop_cub_priority : auto.ranch_shed_cub_priority) ?? [];
                     const ranks = new Map(ordered.map((id, index) => [id, index]));
                     const stock = inventory(raw).filter((item: any) => !item.locked && item.animalId && BigInt(item.count) > 0n
+                        && !animalBlacklist.has(Number(item.animalId))
                         && cubMap.get(item.id).husbandry_type === (isCoop ? '窝' : '棚') && (bagFirst || item.animalId === animalId));
                     // 背包优先时按配置顺序，未配置的排在后面再按等级从高到低；指定动物时只比等级。
                     stock.sort((a: any, b: any) => (bagFirst ? (ranks.get(a.id) ?? ordered.length) - (ranks.get(b.id) ?? ordered.length) : 0)
@@ -655,9 +665,9 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                             if (stillValid && !stillValid()) return;
                             let selected: any;
                             if (giantBookEntries) {
-                                if (!targetsByKind.has(kind)) targetsByKind.set(kind, selectGiantBookTarget(giantBookEntries, shop.goods, kind));
+                                if (!targetsByKind.has(kind)) targetsByKind.set(kind, selectGiantBookTarget(giantBookEntries, shop.goods, kind, animalBlacklist));
                                 const target = targetsByKind.get(kind);
-                                selected = target ? target.good : selectAnimal(shop.goods, auto, kind);
+                                selected = target ? target.good : selectAnimal(shop.goods, auto, kind, animalBlacklist);
                                 if (!loggedKinds.has(kind)) {
                                     loggedKinds.add(kind);
                                     const kindName = kind === 1 ? '窝' : '棚';
@@ -670,7 +680,7 @@ async function run(options: { farmDeadline?: () => number; canContinue?: () => b
                                     }
                                 }
                             } else {
-                                selected = selectAnimal(shop.goods, auto, kind);
+                                selected = selectAnimal(shop.goods, auto, kind, animalBlacklist);
                             }
                             if (!selected || (!bagFirst && !await placeCubs(pen, selected.animal.id, stillValid))) {
                                 if (stillValid && !stillValid()) return;

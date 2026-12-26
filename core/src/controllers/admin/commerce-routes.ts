@@ -85,6 +85,40 @@ function mountCommerceRoutes(app: Application, ctx: AdminContext): void {
         return { gids: next, blacklisted: wanted };
     }));
 
+    app.get('/api/ranch-animal-blacklist', withAccount(async (accountId: string) => store.getRanchAnimalBlacklist(accountId)));
+    app.post('/api/ranch-animal-blacklist', withAccount(async (accountId: string, req: Request) => {
+        const animalId = Number((req.body || {}).animalId);
+        if (!Number.isSafeInteger(animalId) || animalId <= 0) throw Object.assign(new Error('缺少有效的动物 ID'), { code: 'MISSING_ANIMAL_ID' });
+        const current = store.getRanchAnimalBlacklist(accountId);
+        const next = current.includes(animalId) ? current : store.setRanchAnimalBlacklist(accountId, [...current, animalId]);
+        if (ctx.provider && typeof ctx.provider.broadcastConfig === 'function') ctx.provider.broadcastConfig(accountId);
+        return next;
+    }));
+    app.delete('/api/ranch-animal-blacklist/:animalId', withAccount(async (accountId: string, req: Request) => {
+        const animalId = Number(req.params.animalId);
+        if (!Number.isSafeInteger(animalId) || animalId <= 0) throw Object.assign(new Error('缺少有效的动物 ID'), { code: 'MISSING_ANIMAL_ID' });
+        const next = store.setRanchAnimalBlacklist(accountId, store.getRanchAnimalBlacklist(accountId).filter((id: number) => id !== animalId));
+        if (ctx.provider && typeof ctx.provider.broadcastConfig === 'function') ctx.provider.broadcastConfig(accountId);
+        return next;
+    }));
+    // 批量添加；非正数/非法值直接丢弃，与配置规范化规则一致。
+    app.post('/api/ranch-animal-blacklist/batch', withAccount(async (accountId: string, req: Request) => {
+        const raw = (req.body || {}).animalIds;
+        if (!Array.isArray(raw)) throw Object.assign(new Error('animalIds 必须是数组'), { code: 'INVALID_ARGUMENT' });
+        const merged = [
+            ...store.getRanchAnimalBlacklist(accountId),
+            ...raw.map(Number).filter((id: number) => Number.isSafeInteger(id) && id > 0),
+        ];
+        const next = store.setRanchAnimalBlacklist(accountId, merged);
+        if (ctx.provider && typeof ctx.provider.broadcastConfig === 'function') ctx.provider.broadcastConfig(accountId);
+        return next;
+    }));
+    app.delete('/api/ranch-animal-blacklist', withAccount(async (accountId: string) => {
+        const next = store.setRanchAnimalBlacklist(accountId, []);
+        if (ctx.provider && typeof ctx.provider.broadcastConfig === 'function') ctx.provider.broadcastConfig(accountId);
+        return next;
+    }));
+
     app.get('/api/solar-calendar', withAccount((accountId: string) => ctx.provider.getSolarCalendar(accountId)));
     app.post('/api/solar-calendar/:action', withAccount((accountId: string, req: Request) => ctx.provider.operateSolarCalendar(accountId, req.params.action, req.body)));
     app.post('/api/illustrated/claim', withAccount((accountId: string, req: Request) => ctx.provider.claimIllustratedRewards(accountId, req.body?.type)));
